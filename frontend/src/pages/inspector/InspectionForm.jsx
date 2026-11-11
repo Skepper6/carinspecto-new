@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import {
   Car, CircleDot, Cog, Settings2, Activity, Camera, ClipboardCheck, ArrowLeft, ArrowRight, Save, Flag, Upload, Trash2, Check, AlertCircle, Cloud,
-  Armchair, Zap, PaintBucket, Layers, ShieldCheck, Star, CheckCheck, ImagePlus, X,
+  Armchair, Zap, PaintBucket, Layers, Star, CheckCheck, ImagePlus, X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useUI } from '../../context/UIContext';
@@ -16,13 +16,9 @@ import { carName, fmtDate, fmtTime, uid, isoDate } from '../../lib/format';
 import { DateField, SelectBox, Badge, EmptyState, PassFail, ScoreRing, StatusBadge, Textarea } from '../../components/ui/kit';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
-import PlateMaskModal from '../../components/shared/PlateMaskModal';
 
 const ICONS = { Car, CircleDot, Cog, Settings2, Activity, Armchair, Zap, PaintBucket, Layers };
 
-// photos that can show a number plate: the plate must be covered with the logo (or confirmed absent) before finishing
-const PLATE_CATS = ['Cover', 'Exterior'];
-const nextPlate = (list, exceptId) => list.find((p) => p.id !== exceptId && PLATE_CATS.includes(p.category) && !p.plateChecked) ?? null;
 const readDataUrl = (file) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(file); });
 
 // upload slot for reports (TBE test report, pre / post test drive scans): images or PDFs
@@ -192,7 +188,6 @@ function InspectionFormInner({ id }) {
   const [uploadCat, setUploadCat] = useState('Exterior');
   const [uploading, setUploading] = useState(false);
   const [drag, setDrag] = useState(false);
-  const [maskFor, setMaskFor] = useState(null);
   const fileRef = useRef(null);
   const started = useRef(false);
 
@@ -245,18 +240,15 @@ function InspectionFormInner({ id }) {
       let next = [...photos];
       if (uploadCat === COVER) next = next.map((p) => (p.category === COVER ? { ...p, category: 'Exterior' } : p));
       setPhotos([...next, ...out]); setDirty(true);
-      if (PLATE_CATS.includes(uploadCat) && out.length) setMaskFor(out[0]);   // the plate must be covered (or confirmed absent) before the report can be finished
       toast.success(`${out.length} photo${out.length > 1 ? 's' : ''} added to “${uploadCat}”.`);
     } catch { toast.error('Could not process one of the images.'); }
     setUploading(false);
   };
-  const makeCover = (p) => { setPhotos(photos.map((x) => (x.id === p.id ? { ...x, category: COVER } : x.category === COVER ? { ...x, category: 'Exterior' } : x))); setDirty(true); toast.success('Set as the report cover photo.'); if (!p.plateChecked) setMaskFor(p); };
+  const makeCover = (p) => { setPhotos(photos.map((x) => (x.id === p.id ? { ...x, category: COVER } : x.category === COVER ? { ...x, category: 'Exterior' } : x))); setDirty(true); toast.success('Set as the report cover photo.'); };
 
   const missing = plan ? missingItems(plan, data) : [];
   const coverPhoto = photos.find((p) => p.category === COVER);
-  if (!coverPhoto) missing.push('Choose a cover photo (front ¾ view) and cover the number plate with the logo');
-  const uncovered = photos.filter((p) => PLATE_CATS.includes(p.category) && !p.plateChecked).length;
-  if (coverPhoto && uncovered) missing.push(`Cover the number plate with the logo (shield button) on ${uncovered} cover / exterior photo${uncovered > 1 ? 's' : ''}, or confirm that no plate is visible`);
+  if (!coverPhoto) missing.push('Choose a cover photo (front ¾ view)');
   if (photos.length < 3) missing.push(`Add at least 3 photos (${photos.length} so far)`);
   if (comment.trim().length < 20) missing.push('Write an inspector comment (20+ characters)');
 
@@ -338,7 +330,6 @@ function InspectionFormInner({ id }) {
               <>
                 <h3>Photos</h3>
                 <p className="muted small mb">Pick a section, then add photos – they appear under that heading in the PDF.</p>
-                <div className="cover-tip"><ShieldCheck size={18} /><span><b>Cover photo:</b> upload a front ¾ view under “Cover”, then use <b>Hide plate</b> – the number plate is replaced by the Car InspectO logo.</span></div>
                 <div className="chips">
                   {PHOTO_CATEGORIES.map((c) => <button key={c} className={`chip ${uploadCat === c ? 'on' : ''}`} onClick={() => setUploadCat(c)}>{c} {photos.filter((p) => p.category === c).length > 0 && <em>{photos.filter((p) => p.category === c).length}</em>}</button>)}
                 </div>
@@ -355,14 +346,12 @@ function InspectionFormInner({ id }) {
                     {photos.map((p) => (
                       <figure key={p.id} className={`photo ${p.category === COVER ? 'is-cover' : ''}`}>
                         <img src={p.src} alt={p.category} />
-                        {p.category === COVER && <em className="cover-flag"><Star size={11} fill="currentColor" /> {p.plateChecked ? 'Cover · plate covered' : 'Cover · cover the plate'}</em>}
-                        {p.category !== COVER && PLATE_CATS.includes(p.category) && !p.plateChecked && <em className="cover-flag">Cover the plate</em>}
+                        {p.category === COVER && <em className="cover-flag"><Star size={11} fill="currentColor" /> Cover</em>}
                         <div className="photo-tools">
-                          <button title="Hide number plate with logo" aria-label="Hide plate" onClick={() => setMaskFor(p)}><ShieldCheck size={14} /></button>
                           {p.category !== COVER && <button title="Use as cover" aria-label="Use as cover" onClick={() => makeCover(p)}><Star size={14} /></button>}
                           <button className="danger" title="Delete" aria-label="Delete photo" onClick={() => { setPhotos(photos.filter((x) => x.id !== p.id)); setDirty(true); }}><Trash2 size={14} /></button>
                         </div>
-                        <SelectBox value={p.category} onChange={(e) => { const c = e.target.value; setPhotos(photos.map((x) => (x.id === p.id ? { ...x, category: c } : c === COVER && x.category === COVER ? { ...x, category: 'Exterior' } : x))); setDirty(true); if (PLATE_CATS.includes(c) && !p.plateChecked) setMaskFor(p); }}>{PHOTO_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</SelectBox>
+                        <SelectBox value={p.category} onChange={(e) => { const c = e.target.value; setPhotos(photos.map((x) => (x.id === p.id ? { ...x, category: c } : c === COVER && x.category === COVER ? { ...x, category: 'Exterior' } : x))); setDirty(true); }}>{PHOTO_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</SelectBox>
                       </figure>
                     ))}
                   </div>
@@ -390,8 +379,6 @@ function InspectionFormInner({ id }) {
         </div>
       </div>
 
-      <PlateMaskModal photo={maskFor} onClose={() => setMaskFor(null)} onApply={(src) => { setPhotos(photos.map((p) => (p.id === maskFor.id ? { ...p, src, plateChecked: true } : p))); setDirty(true); setMaskFor(nextPlate(photos, maskFor.id)); toast.success('Number plate covered with the Car InspectO logo.'); }}
-        onSkip={() => { setPhotos(photos.map((p) => (p.id === maskFor.id ? { ...p, plateChecked: true } : p))); setDirty(true); setMaskFor(nextPlate(photos, maskFor.id)); }} />
       <Modal open={finishOpen} onClose={() => setFinishOpen(false)} size="sm" title="Ready to submit?"
         footer={<><Button variant="ghost" onClick={() => setFinishOpen(false)}>Review again</Button><Button icon={Flag} onClick={() => { setFinishOpen(false); finish(); }}>End inspection</Button></>}>
         <div className="center"><ScoreRing score={totals.score} size={152} label="health score" /><p className="muted mt-s"><b className="verdict-word">{v.label}</b> – {v.text}</p><p className="muted small mt-s">The customer will be notified and the PDF report will be generated. You can still edit it later from History.</p></div>

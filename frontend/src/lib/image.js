@@ -1,4 +1,4 @@
-// Image helpers: compression for uploads, placeholder art, rasterising for the PDF and number-plate masking.
+// Image helpers: compression for uploads, placeholder art, rasterising for the PDF.
 
 const loadImg = (src) => new Promise((resolve, reject) => {
   const img = new Image();
@@ -83,31 +83,6 @@ export async function rasterize(src, maxW = 700, ratio = null, quality = 0.78) {
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(img, cx, cy, cw, ch, 0, 0, c.width, c.height);
   return { data: c.toDataURL('image/jpeg', quality), w: c.width, h: c.height };
-}
-
-// Cover a number plate with the Car InspectO logo. rect is normalised (0-1) { x, y, w, h }.
-export async function maskPlate(src, rect, logoSrc = '/logo.png') {
-  const [img, logo] = await Promise.all([loadImg(src), loadImg(logoSrc).catch(() => null)]);
-  const c = document.createElement('canvas');
-  c.width = img.naturalWidth || img.width;
-  c.height = img.naturalHeight || img.height;
-  const ctx = c.getContext('2d');
-  ctx.drawImage(img, 0, 0, c.width, c.height);
-  const x = rect.x * c.width; const y = rect.y * c.height; const w = rect.w * c.width; const h = rect.h * c.height;
-  const r = Math.min(w, h) * 0.12;
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  ctx.fill();
-  ctx.lineWidth = Math.max(2, h * 0.05);
-  ctx.strokeStyle = '#1d1d2b';
-  ctx.stroke();
-  if (logo) {
-    const pad = h * 0.12;
-    const k = Math.min((w - pad * 2) / logo.width, (h - pad * 2) / logo.height);
-    ctx.drawImage(logo, x + (w - logo.width * k) / 2, y + (h - logo.height * k) / 2, logo.width * k, logo.height * k);
-  }
-  return c.toDataURL('image/jpeg', 0.6);
 }
 
 // Square, rounded-corner PNG thumbnail (for report photo cards)
