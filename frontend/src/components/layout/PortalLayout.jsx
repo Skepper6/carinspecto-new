@@ -128,7 +128,6 @@ export default function PortalLayout({ role }) {
       <div className="main">
         <header className="topbar">
           <button className="icon-btn menu-btn" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={20} /></button>
-          <Link to="/" className="topbar-logo" aria-label="Car InspectO home"><Logo height={30} /></Link>
           <h2>{current?.[1] ?? 'Car InspectO'}</h2>
           <div className="top-actions">
             <button className="icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Toggle theme">

@@ -1286,10 +1286,6 @@ select.input { border-radius: var(--radius-md); }
 @media (max-width: 640px) { .login-role { display: none; } }
 
 /* ---- layout polish (all browsers) ---- */
-/* the top-bar logo only shows when the sidebar (with its own logo) is hidden */
-.topbar-logo { display: none; }
-@media (max-width: 900px) { .topbar-logo { display: inline-flex; } }
-
 /* top bar side padding equals the page padding, and the menu icon lines up with the content's left edge */
 @media (max-width: 900px) {
   .topbar { padding-left: var(--gutter); padding-right: var(--gutter); }
