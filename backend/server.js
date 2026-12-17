@@ -39,7 +39,15 @@ const app = express();
 if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
-app.use(cors({ origin: process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',').map((s) => s.trim()) : true }));
+// Allowed sites come from CLIENT_ORIGIN. In local development any localhost port is also
+// allowed, so the app still works when Vite moves to 5174, 5175, 5176...
+const allowedOrigins = process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',').map((s) => s.trim().replace(/\/$/, '')) : null;
+const isLocalDevOrigin = (o) => process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+app.use(cors({
+  origin: allowedOrigins
+    ? (origin, cb) => cb(null, !origin || allowedOrigins.includes(origin) || isLocalDevOrigin(origin))
+    : true,
+}));
 app.use(compression());
 app.post('/api/payments/webhook', express.raw({ type: 'application/json', limit: '1mb' }), stripeWebhook);   // needs the raw body
 app.post('/api/payments/razorpay-webhook', express.raw({ type: 'application/json', limit: '1mb' }), razorpayWebhook);

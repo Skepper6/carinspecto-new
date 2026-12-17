@@ -2,16 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import {
   Car, CircleDot, Cog, Settings2, Activity, Camera, ClipboardCheck, ArrowLeft, ArrowRight, Save, Flag, Upload, Trash2, Check, AlertCircle, Cloud,
-  Armchair, Zap, PaintBucket, Layers, Star, CheckCheck, ImagePlus, X,
+  Armchair, Zap, PaintBucket, Layers, Star, CheckCheck, X, MessageSquare, Plus, RefreshCw,
 } from 'lucide-react';
+import CameraCapture from '../../components/ui/CameraCapture';
 import { useAuth } from '../../context/AuthContext';
 import { useUI } from '../../context/UIContext';
 import { useDB, saveInspection, startInspection, completeInspection, useFullInspection } from '../../lib/db';
 import {
   sectionsForPlan, itemTotals, verdict, gradeItem, isAnswered, isGradedType, missingItems, passAllValues, PAINT_STATES, DEFECTS, findingLabel,
 } from '../../lib/inspectionSchema';
-import { PHOTO_CATEGORIES, COVER } from '../../lib/constants';
-import { compressImage, checkUpload, PHOTO_ACCEPT, DOC_ACCEPT } from '../../lib/image';
+import { PHOTO_CATEGORIES, PHOTO_SHOTS, COVER } from '../../lib/constants';
+import { compressImage, checkUpload, DOC_ACCEPT } from '../../lib/image';
 import { carName, fmtDate, fmtTime, uid, isoDate } from '../../lib/format';
 import { DateField, SelectBox, Badge, EmptyState, PassFail, ScoreRing, StatusBadge, Textarea } from '../../components/ui/kit';
 import Button from '../../components/ui/Button';
@@ -67,20 +68,18 @@ function MonthPicker({ value, onChange }) {
 }
 
 function ItemRow({ item, cell, onChange, toast }) {
-  const fileRef = useRef(null);
+  const [cam, setCam] = useState(false);
   const set = (patch) => onChange({ ...cell, ...patch });
   const g = gradeItem(item, cell);
   const showExtras = g === 'fail' || item.type === 'panel';
   const findings = g === 'fail' && item.type !== 'panel' && item.type !== 'multi' ? item.defects : null;
   if (item.type === 'files') return <FilesRow item={item} cell={cell} onChange={onChange} toast={toast} />;
 
-  const addPhotos = async (files) => {
-    try {
-      const out = [];
-      for (const f of [...files]) { const problem = checkUpload(f); if (problem) { toast.warn(problem); continue; } out.push(await compressImage(f)); }
-      if (out.length) set({ photos: [...(cell?.photos ?? []), ...out] });
-    } catch { toast.error('Could not process that image.'); }
-  };
+  // functional update: several shots can arrive before the row re-renders
+  const addPhoto = (src) => onChange((c) => ({ ...c, photos: [...(c?.photos ?? []), src] }));
+  const notePlaceholder = item.noPhoto
+    ? 'Describe the noise – where it comes from and when you hear it (shown in the report)…'
+    : g === 'fail' ? (findings?.length ? 'Additional comments (shown in the report)…' : 'Describe the issue (shown in the report)…') : 'Notes (optional)';
 
   return (
     <div className={`q ${g === 'fail' ? 'q-fail' : ''}`}>
@@ -138,16 +137,20 @@ function ItemRow({ item, cell, onChange, toast }) {
               </div>
             </div>
           )}
-          <input className="input q-note" placeholder={g === 'fail' ? (findings?.length ? 'Additional comments (shown in the report)…' : 'Describe the issue (shown in the report)…') : 'Notes (optional)'} value={cell?.note ?? ''} onChange={(e) => set({ note: e.target.value })} />
-          <div className="q-photos">
-            {(cell?.photos ?? []).map((p, i) => (
-              <span key={i} className="q-thumb"><img src={p} alt="" /><button aria-label="Remove photo" onClick={() => set({ photos: cell.photos.filter((_, k) => k !== i) })}><X size={12} /></button></span>
-            ))}
-            <button type="button" className="q-add" onClick={() => fileRef.current.click()}><ImagePlus size={16} /> Photo</button>
-            <input ref={fileRef} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={(e) => { addPhotos(e.target.files); e.target.value = ''; }} />
-          </div>
+          <input className="input q-note" placeholder={notePlaceholder} value={cell?.note ?? ''} onChange={(e) => set({ note: e.target.value })} />
+          {item.noPhoto ? (
+            <p className="q-nophoto"><MessageSquare size={14} /> Noises can’t be photographed – use the comment above.</p>
+          ) : (
+            <div className="q-photos">
+              {(cell?.photos ?? []).map((p, i) => (
+                <span key={i} className="q-thumb"><img src={p} alt="" /><button aria-label="Remove photo" onClick={() => set({ photos: cell.photos.filter((_, k) => k !== i) })}><X size={12} /></button></span>
+              ))}
+              <button type="button" className="q-add" onClick={() => setCam(true)}><Camera size={16} /> Take photo</button>
+            </div>
+          )}
         </div>
       )}
+      {!item.noPhoto && <CameraCapture open={cam} multi onClose={() => setCam(false)} onCapture={addPhoto} title={item.label} hint="Photograph the defect up close" max={640} quality={0.55} />}
     </div>
   );
 }
@@ -185,11 +188,11 @@ function InspectionFormInner({ id }) {
   const [saved, setSaved] = useState(stored?.updatedAt ?? null);
   const [dirty, setDirty] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
-  const [uploadCat, setUploadCat] = useState('Exterior');
-  const [uploading, setUploading] = useState(false);
-  const [drag, setDrag] = useState(false);
-  const fileRef = useRef(null);
+  const [shotCat, setShotCat] = useState(COVER);
+  const [camFor, setCamFor] = useState(null);   // { category, shot, tip } – shot null = extra photo
   const started = useRef(false);
+  const tabsRef = useRef(null);
+  const mainRef = useRef(null);
 
   const completed = stored?.status === 'completed';
   const allowed = booking && booking.inspectorId === user.id && booking.status !== 'cancelled';
@@ -223,32 +226,51 @@ function InspectionFormInner({ id }) {
     return () => clearTimeout(t);
   }, [data, photos, comment, dirty]); // eslint-disable-line
 
+  // desktop (1200px+) keeps the original layout; tablets and phones get the compact header + tabs
+  const WIDE = '(min-width: 1200px)';
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(WIDE);
+    const on = () => setWide(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+
+  // keep the open tab visible in the scrolling tab bar
+  useEffect(() => {
+    const el = tabsRef.current?.querySelector('[aria-selected="true"]');
+    if (el) el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  }, [step]);
+
   if (!booking || !allowed) {
     return <div className="page"><EmptyState title="Inspection not available" text="This booking is not assigned to you or no longer exists." action={<Link to="/inspector/assignments"><Button>Back to assignments</Button></Link>} /></div>;
   }
 
-  const setCell = (sid, iid, cell) => { setData((d) => ({ ...d, [sid]: { ...d[sid], [iid]: cell } })); setDirty(true); };
+  // `cell` may be a function of the current cell (used when photos arrive one after another)
+  const setCell = (sid, iid, cell) => { setData((d) => ({ ...d, [sid]: { ...d[sid], [iid]: typeof cell === 'function' ? cell(d[sid]?.[iid]) : cell } })); setDirty(true); };
   const markAllPass = (s) => { setData((d) => ({ ...d, [s.id]: passAllValues(s, d[s.id]) })); setDirty(true); toast.success('Unanswered checks marked as pass – now flag the exceptions.'); };
+  const goStep = (i) => { setStep(i); if (!wide && mainRef.current && mainRef.current.getBoundingClientRect().top < 0) mainRef.current.scrollIntoView({ block: 'start' }); };
 
-  const addFiles = async (files) => {
-    const imgs = [...files].filter((f) => { const problem = checkUpload(f); if (problem) toast.warn(problem); return !problem; });
-    if (!imgs.length) return;
-    setUploading(true);
-    try {
-      const out = [];
-      for (const f of imgs) out.push({ id: uid('ph'), category: uploadCat, src: await compressImage(f, 760, 0.6) });
-      let next = [...photos];
-      if (uploadCat === COVER) next = next.map((p) => (p.category === COVER ? { ...p, category: 'Exterior' } : p));
-      setPhotos([...next, ...out]); setDirty(true);
-      toast.success(`${out.length} photo${out.length > 1 ? 's' : ''} added to “${uploadCat}”.`);
-    } catch { toast.error('Could not process one of the images.'); }
-    setUploading(false);
+  // A named shot replaces the earlier photo of that shot (retake); the cover is always a single photo; extras are added.
+  const shotPhoto = (category, shot) => (category === COVER ? photos.find((p) => p.category === COVER) : photos.find((p) => p.category === category && p.shot === shot));
+  const extrasOf = (category) => {
+    const names = new Set((PHOTO_SHOTS[category] ?? []).map(([s]) => s));
+    return category === COVER ? [] : photos.filter((p) => p.category === category && !names.has(p.shot));
   };
-  const makeCover = (p) => { setPhotos(photos.map((x) => (x.id === p.id ? { ...x, category: COVER } : x.category === COVER ? { ...x, category: 'Exterior' } : x))); setDirty(true); toast.success('Set as the report cover photo.'); };
+  const addShot = (src) => {
+    const { category, shot } = camFor;
+    const ph = { id: uid('ph'), category, src, ...(shot ? { shot } : {}) };
+    setPhotos((ps) => {
+      const keep = category === COVER ? ps.filter((p) => p.category !== COVER) : shot ? ps.filter((p) => !(p.category === category && p.shot === shot)) : ps;
+      return [...keep, ph];
+    });
+    setDirty(true);
+  };
+  const removePhoto = (id) => { setPhotos((ps) => ps.filter((p) => p.id !== id)); setDirty(true); };
 
   const missing = plan ? missingItems(plan, data) : [];
   const coverPhoto = photos.find((p) => p.category === COVER);
-  if (!coverPhoto) missing.push('Choose a cover photo (front ¾ view)');
+  if (!coverPhoto) missing.push('Take the cover photo (front ¾ view)');
   if (photos.length < 3) missing.push(`Add at least 3 photos (${photos.length} so far)`);
   if (comment.trim().length < 20) missing.push('Write an inspector comment (20+ characters)');
 
@@ -266,9 +288,13 @@ function InspectionFormInner({ id }) {
     return n === need.length ? 'done' : n > 0 ? 'part' : '';
   };
 
+  const stepState = (s) => (s.section ? secState(s.section) : s.id === 'photos' ? (photos.some((p) => p.category === COVER) && photos.length >= 3 ? 'done' : photos.length ? 'part' : '') : (comment.trim().length >= 20 ? 'done' : ''));
+
   let lastKey = '';
   return (
     <div className="page insp">
+      {wide ? (
+      // desktop: the original design – large title, score panel and section list on the left
       <div className="insp-head">
         <Link to="/inspector/assignments" className="back-link"><ArrowLeft size={16} /> Assignments</Link>
         <div className="insp-title">
@@ -280,18 +306,51 @@ function InspectionFormInner({ id }) {
           </div>
         </div>
       </div>
+      ) : (<>
+      {/* tablet & phone: compact header + section tabs */}
+      <header className="insp-bar">
+        <Link to="/inspector/assignments" className="insp-back" aria-label="Back to assignments" title="Back to assignments"><ArrowLeft size={18} /></Link>
+        <div className="insp-id">
+          <h1>{carName(booking.car)}</h1>
+          <span className="insp-meta">{booking.id} · {booking.car.reg} · {plan.name} plan · {fmtDate(booking.date)} {fmtTime(booking.time)}</span>
+        </div>
+        <div className="insp-actions">
+          <span className="autosave">{dirty ? <><Cloud size={14} /> Unsaved…</> : saved ? <><Check size={14} /> Saved {new Date(saved).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</> : null}</span>
+          <StatusBadge status={completed ? 'completed' : 'ongoing'} />
+          {completed ? <Button size="sm" icon={Save} onClick={saveEdits} disabled={!dirty}>Save changes</Button> : <Button size="sm" variant="outline" icon={Save} onClick={() => persist(false)}>Save draft</Button>}
+        </div>
+      </header>
 
-      <div className="insp-layout">
+      <div className="insp-stats">
+        <span className="insp-scorechip"><b>{totals.score}</b>/100 <Badge tone={v.tone}>{v.label}</Badge></span>
+        <div className="progress" aria-hidden="true"><i style={{ width: `${totals.progress}%` }} /></div>
+        <span className="muted small">{totals.progress}% done · {totals.pass} pass · {totals.fail} defects · {totals.na} n/a</span>
+      </div>
+
+      <nav className="insp-tabs" role="tablist" aria-label="Inspection sections" ref={tabsRef}>
+        {steps.map((s, i) => {
+          const state = stepState(s);
+          return (
+            <button key={s.id} role="tab" aria-selected={i === step} className={`${i === step ? 'active' : ''} ${state}`} onClick={() => goStep(i)}>
+              <span className="sn">{state === 'done' ? <Check size={13} /> : <s.icon size={13} />}</span>{s.title}
+            </button>
+          );
+        })}
+      </nav>
+      </>)}
+
+      <div className={wide ? 'insp-layout' : undefined}>
+      {wide && (
         <aside className="insp-nav card">
           <div className="insp-score"><ScoreRing score={totals.score} size={92} label="score" /><div><Badge tone={v.tone}>{v.label}</Badge><p className="muted small">{totals.pass} pass · {totals.fail} defects · {totals.na} n/a</p></div></div>
           <div className="progress"><i style={{ width: `${totals.progress}%` }} /></div>
           <p className="muted small">{totals.progress}% of checklist completed</p>
           <ul>
             {steps.map((s, i) => {
-              const state = s.section ? secState(s.section) : s.id === 'photos' ? (photos.some((p) => p.category === COVER) && photos.length >= 3 ? 'done' : photos.length ? 'part' : '') : (comment.trim().length >= 20 ? 'done' : '');
+              const state = stepState(s);
               return (
                 <li key={s.id}>
-                  <button className={`${i === step ? 'active' : ''} ${state}`} onClick={() => setStep(i)}>
+                  <button className={`${i === step ? 'active' : ''} ${state}`} onClick={() => goStep(i)}>
                     <span className="sn">{state === 'done' ? <Check size={14} /> : <s.icon size={14} />}</span><em>{s.title}</em>
                   </button>
                 </li>
@@ -299,8 +358,8 @@ function InspectionFormInner({ id }) {
             })}
           </ul>
         </aside>
-
-        <div className="card insp-main">
+      )}
+      <div className="card insp-main" ref={mainRef}>
           <div className="card-body step-pane fwd" key={cur.id}>
             {cur.section && (
               <>
@@ -329,33 +388,59 @@ function InspectionFormInner({ id }) {
             {cur.id === 'photos' && (
               <>
                 <h3>Photos</h3>
-                <p className="muted small mb">Pick a section, then add photos – they appear under that heading in the PDF.</p>
-                <div className="chips">
-                  {PHOTO_CATEGORIES.map((c) => <button key={c} className={`chip ${uploadCat === c ? 'on' : ''}`} onClick={() => setUploadCat(c)}>{c} {photos.filter((p) => p.category === c).length > 0 && <em>{photos.filter((p) => p.category === c).length}</em>}</button>)}
+                <p className="muted small mb">Take each shot listed below with the camera. The shot name is printed under the photo in the report.</p>
+                <div className="tabs shot-tabs" role="tablist" aria-label="Photo sections">
+                  {PHOTO_CATEGORIES.map((c) => {
+                    const shots = PHOTO_SHOTS[c] ?? [];
+                    const done = shots.filter(([s]) => shotPhoto(c, s)).length;
+                    const extra = extrasOf(c).length;
+                    const full = shots.length > 0 && done === shots.length;
+                    return (
+                      <button key={c} role="tab" aria-selected={shotCat === c} className={shotCat === c ? 'active' : ''} onClick={() => setShotCat(c)}>
+                        {full && <Check size={13} className="ok-ink" />}{c}
+                        <em>{shots.length ? `${done}/${shots.length}` : extra}{shots.length && extra ? ` +${extra}` : ''}</em>
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className={`dropzone ${drag ? 'drag' : ''}`} onClick={() => fileRef.current.click()}
-                  onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
-                  onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer.files); }}>
-                  <Upload size={26} />
-                  <b>{uploading ? 'Processing…' : `Drop photos here or click to upload (${uploadCat})`}</b>
-                  <span className="muted small">JPG or PNG, up to 10 MB each · you can add several at once</span>
-                  <input ref={fileRef} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
-                </div>
-                {photos.length > 0 && (
-                  <div className="photo-grid mt">
-                    {photos.map((p) => (
-                      <figure key={p.id} className={`photo ${p.category === COVER ? 'is-cover' : ''}`}>
-                        <img src={p.src} alt={p.category} />
-                        {p.category === COVER && <em className="cover-flag"><Star size={11} fill="currentColor" /> Cover</em>}
-                        <div className="photo-tools">
-                          {p.category !== COVER && <button title="Use as cover" aria-label="Use as cover" onClick={() => makeCover(p)}><Star size={14} /></button>}
-                          <button className="danger" title="Delete" aria-label="Delete photo" onClick={() => { setPhotos(photos.filter((x) => x.id !== p.id)); setDirty(true); }}><Trash2 size={14} /></button>
+
+                <div className="shot-grid mt">
+                  {(PHOTO_SHOTS[shotCat] ?? []).map(([name, tip]) => {
+                    const p = shotPhoto(shotCat, name);
+                    return p ? (
+                      <figure key={name} className={`shot has ${shotCat === COVER ? 'is-cover' : ''}`}>
+                        <img src={p.src} alt={name} />
+                        {shotCat === COVER && <em className="cover-flag"><Star size={11} fill="currentColor" /> Cover</em>}
+                        <figcaption><b>{name}</b></figcaption>
+                        <div className="shot-tools">
+                          <button title="Retake" aria-label={`Retake ${name}`} onClick={() => setCamFor({ category: shotCat, shot: name, tip })}><RefreshCw size={14} /></button>
+                          <button className="danger" title="Delete" aria-label={`Delete ${name}`} onClick={() => removePhoto(p.id)}><Trash2 size={14} /></button>
                         </div>
-                        <SelectBox value={p.category} onChange={(e) => { const c = e.target.value; setPhotos(photos.map((x) => (x.id === p.id ? { ...x, category: c } : c === COVER && x.category === COVER ? { ...x, category: 'Exterior' } : x))); setDirty(true); }}>{PHOTO_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</SelectBox>
                       </figure>
-                    ))}
-                  </div>
-                )}
+                    ) : (
+                      <button key={name} className="shot empty" onClick={() => setCamFor({ category: shotCat, shot: name, tip })}>
+                        <Camera size={22} /><b>{name}</b><span>{tip}</span>
+                      </button>
+                    );
+                  })}
+                  {extrasOf(shotCat).map((p) => (
+                    <figure key={p.id} className="shot has">
+                      <img src={p.src} alt={p.shot || 'Extra photo'} />
+                      <figcaption><b>{p.shot || 'Extra photo'}</b></figcaption>
+                      <div className="shot-tools">
+                        <button className="danger" title="Delete" aria-label="Delete photo" onClick={() => removePhoto(p.id)}><Trash2 size={14} /></button>
+                      </div>
+                    </figure>
+                  ))}
+                  {shotCat !== COVER && (
+                    <button className="shot empty extra" onClick={() => setCamFor({ category: shotCat, shot: null, tip: 'Take as many as you need' })}>
+                      <Plus size={22} /><b>{shotCat === 'Other' ? 'Add photo' : 'Extra photo'}</b>
+                      <span>{shotCat === 'Other' ? 'Damage close-ups or anything else worth showing' : `Anything else in ${shotCat.toLowerCase()}`}</span>
+                    </button>
+                  )}
+                </div>
+                <CameraCapture open={!!camFor} multi={!camFor?.shot && camFor?.category !== COVER} onClose={() => setCamFor(null)} onCapture={addShot}
+                  title={camFor ? `${camFor.category} – ${camFor.shot || 'Extra photo'}` : ''} hint={camFor?.tip} />
               </>
             )}
 
@@ -371,12 +456,12 @@ function InspectionFormInner({ id }) {
           </div>
 
           <footer className="wizard-foot">
-            <Button variant="ghost" icon={ArrowLeft} disabled={step === 0} onClick={() => setStep(step - 1)}>Previous</Button>
-            {step < steps.length - 1 ? <Button onClick={() => setStep(step + 1)}>Next section <ArrowRight size={16} /></Button>
+            <Button variant="ghost" icon={ArrowLeft} disabled={step === 0} onClick={() => goStep(step - 1)}>Previous</Button>
+            {step < steps.length - 1 ? <Button onClick={() => goStep(step + 1)}>Next section <ArrowRight size={16} /></Button>
               : completed ? <Button icon={Save} onClick={saveEdits} disabled={!dirty}>Save changes</Button>
                 : <Button icon={Flag} disabled={missing.length > 0} onClick={() => setFinishOpen(true)}>End inspection</Button>}
           </footer>
-        </div>
+      </div>
       </div>
 
       <Modal open={finishOpen} onClose={() => setFinishOpen(false)} size="sm" title="Ready to submit?"

@@ -42,6 +42,37 @@ export const STATUS = {
 
 export const COVER = 'Cover';
 export const PHOTO_CATEGORIES = ['Cover', 'Exterior', 'Interior', 'Engine Bay & Undercarriage', 'Diagnostics', 'Other'];
+// The shots an inspector takes in each photo section. The shot name is saved with the photo and printed under it in the report.
+export const PHOTO_SHOTS = {
+  Cover: [['Front ¾ view', 'Whole car in frame, from the front-left corner']],
+  Exterior: [
+    ['Front view', 'Straight on, full bumper and number plate'], ['Rear view', 'Straight on, full bumper and boot'],
+    ['Left side', 'Full length of the car'], ['Right side', 'Full length of the car'],
+    ['Front-left ¾', 'Front and left side together'], ['Front-right ¾', 'Front and right side together'],
+    ['Rear-left ¾', 'Rear and left side together'], ['Rear-right ¾', 'Rear and right side together'],
+    ['Roof', 'From above if possible, include sunroof'],
+  ],
+  Interior: [
+    ['Dashboard', 'Full dashboard from the rear seat'], ['Instrument cluster', 'Engine on, odometer reading visible'],
+    ['Infotainment screen', 'Screen switched on'], ['Steering wheel', 'Wheel and its buttons'],
+    ['Front seats', 'Both front seats'], ['Rear seats', 'Full rear bench'],
+    ['Roof lining', 'Headliner and lights'], ['Driver door panel', 'Inside of the driver door'], ['Boot / trunk', 'Boot open, floor and lining'],
+  ],
+  'Engine Bay & Undercarriage': [
+    ['Engine bay', 'Bonnet open, whole engine bay'], ['Engine – left side', 'Close-up of the left side'], ['Engine – right side', 'Close-up of the right side'],
+    ['VIN / chassis plate', 'Number clearly readable'], ['Underbody – front', 'Front subframe and suspension'],
+    ['Underbody – rear', 'Rear subframe and suspension'], ['Exhaust', 'Exhaust pipe and silencer'],
+  ],
+  Diagnostics: [
+    ['OBD scan – pre test drive', 'Scanner screen with the result'], ['OBD scan – post test drive', 'Scanner screen with the result'],
+    ['Fault codes', 'Any fault code screen'],
+  ],
+  Other: [],
+};
+export const shotOrder = (category, shot) => {
+  const i = (PHOTO_SHOTS[category] ?? []).findIndex(([s]) => s === shot);
+  return i < 0 ? 999 : i;
+};
 export const COMPANY = market.company;
 
 export const ADDRESS_LABELS = ['Home', 'Work', 'Other'];

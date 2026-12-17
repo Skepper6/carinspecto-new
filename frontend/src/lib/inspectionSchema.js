@@ -141,7 +141,8 @@ export const LEAK_DETAILS = {
   'Cooler lines': ['Leak from transmission cooler lines', 'Fluid is leaking from the lines that carry transmission fluid to the cooler. Labor cost: Low to Medium'],
   'Axle seals': ['Leak from axle seals', 'Fluid is leaking from the axle seals at the transmission. Labor cost: Medium'],
 };
-const pf = (id, label, extra = {}) => ({ id, label, type: 'pf', ...(FINDINGS[label] ? { defects: FINDINGS[label] } : {}), ...extra });
+// A noise cannot be photographed, so noise checks take a comment only (no photo button).
+const pf = (id, label, extra = {}) => ({ id, label, type: 'pf', ...(FINDINGS[label] ? { defects: FINDINGS[label] } : {}), ...(/noise/i.test(label) ? { noPhoto: true } : {}), ...extra });
 export const findingLabel = (d) => (typeof d === 'string' ? d : d.label);
 export const findingDescription = (d) => (typeof d === 'string' ? '' : d.description ?? '');
 

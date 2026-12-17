@@ -2,7 +2,7 @@ import { sectionsForPlan, itemTotals, gradeItem, isGradedType, isAnswered, verdi
 import { rasterize, carCoverArt, roundedThumb } from './image';
 import { interiorDiagram, exteriorDiagram, chassisDiagram, wheelDiagram } from './carDiagrams';
 import { carName, fmtDate, fmtTime, fmtDateTime } from './format';
-import { COMPANY, COVER } from './constants';
+import { COMPANY, COVER, shotOrder } from './constants';
 import { market } from './market';
 
 const INDIGO = [51, 35, 127];
@@ -553,15 +553,20 @@ export async function generateReportPDF({ booking, inspection, plan, customer, i
   if (gallery.some((c) => photos.some((p) => p.category === c))) {
     startSection('General Photos', 200);
     for (const cat of gallery) {
-      const ps = photos.filter((p) => p.category === cat);
+      const ps = photos.filter((p) => p.category === cat).sort((a, b) => shotOrder(cat, a.shot) - shotOrder(cat, b.shot));
       if (!ps.length) continue;
-      ensure(150);
+      ensure(165);
       textColor(doc, INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text(cat, M + 6, y + 10); y += 22;
-      const prepped = (await Promise.all(ps.map((p) => thumb(p.src)))).filter(Boolean);
+      const prepped = (await Promise.all(ps.map(async (p) => ({ t: await thumb(p.src), shot: p.shot })))).filter((p) => p.t);
+      const labelled = prepped.some((p) => p.shot);
       for (let i = 0; i < prepped.length; i += 4) {
-        ensure(125);
-        prepped.slice(i, i + 4).forEach((p, k) => doc.addImage(p.data, 'PNG', M + 6 + k * 128, y, 120, 120));
-        y += 128;
+        ensure(labelled ? 140 : 125);
+        prepped.slice(i, i + 4).forEach((p, k) => {
+          const x = M + 6 + k * 128;
+          doc.addImage(p.t.data, 'PNG', x, y, 120, 120);
+          if (p.shot) { textColor(doc, SLATE); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(p.shot, x + 60, y + 131, { align: 'center', maxWidth: 118 }); }
+        });
+        y += labelled ? 142 : 128;
       }
       y += 8;
     }

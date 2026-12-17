@@ -130,8 +130,8 @@ export default function ReportModal({ bookingId, onClose }) {
               <h4 className="mt"><Camera size={16} /> Photos</h4>
               <div className="photo-grid">
                 {data.inspection.photos.map((p) => (
-                  <button key={p.id} className="photo" onClick={() => setZoom(p)}>
-                    <img src={p.src} alt={p.category} /><span>{p.category}</span>
+                  <button key={p.id} className="photo" onClick={() => setZoom({ ...p, category: p.shot ? `${p.category} – ${p.shot}` : p.category })}>
+                    <img src={p.src} alt={p.shot || p.category} /><span>{p.shot ? `${p.category} · ${p.shot}` : p.category}</span>
                   </button>
                 ))}
               </div>
