@@ -68,6 +68,9 @@ export default function Login({ signup: signupMode = false }) {
     return !Object.keys(e).length;
   };
 
+  // Phones hide the role tabs, so no role is sent: the server signs the account in and it opens its own portal.
+  const signInAs = () => (window.matchMedia('(max-width: 640px)').matches ? undefined : role);
+
   const go = (to) => nav(loc.state?.from && loc.state.from.startsWith(PORTALS[role].home) ? loc.state.from : to, { replace: true });
 
   const submit = async (ev) => {
@@ -79,10 +82,10 @@ export default function Login({ signup: signupMode = false }) {
         await signup({ name: f.name.trim(), email: f.email.trim(), password: f.pw, phone: f.phone, acceptTerms: true });
         toast.success('Your account is ready. Let\'s book your first inspection!', 'Welcome to Car InspectO');
       } else {
-        await login(f.email.trim(), f.pw, role);
+        await login(f.email.trim(), f.pw, signInAs());
         toast.success('Signed in successfully.');
       }
-      go(PORTALS[role].home);
+      // the redirect above takes the signed-in user to their own portal
     } catch (err) {
       toast.error(err.message || 'Something went wrong', isSignup ? 'Sign up failed' : 'Sign in failed');
     } finally { setBusy(false); }
@@ -100,7 +103,7 @@ export default function Login({ signup: signupMode = false }) {
     const d = DEMO?.[role];
     if (!d?.email || !d?.pw) return;
     setF((x) => ({ ...x, ...d })); setErrors({}); setBusy(true);
-    try { await login(d.email, d.pw, role); toast.success('Signed in with the test account.'); go(PORTALS[role].home); }
+    try { await login(d.email, d.pw, signInAs()); toast.success('Signed in with the test account.'); }
     catch (err) { toast.error(err.message || 'Could not sign in with the test account', 'Sign in failed'); }
     finally { setBusy(false); }
   };
