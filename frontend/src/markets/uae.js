@@ -18,6 +18,15 @@ export default {
   // Mobile numbers: country code, 9 national digits starting with 5 (landlines are 8 digits).
   phone: { code: '971', nationalLength: 9, groups: [2, 3, 4], startsWith: ['5'], landlineLength: 8, example: '+971 50 123 4567' },
   company: { name: 'Car InspectO', taxId: 'TRN – to be confirmed', address: 'Registered address – to be confirmed', phone: '+971 4 123 4567', email: 'hello@carinspecto.ae', web: 'www.carinspecto.ae' },
+  // Points the customer reads (and ticks) before the inspection starts. Full wording lives in the Terms & Conditions.
+  consentPoints: [
+    'The inspector will examine the vehicle, operate its systems and take it on a short road test. Some checks need the bonnet, boot and doors opened and the underbody viewed.',
+    'You confirm you own the vehicle or have the owner\'s permission, and that it is registered and insured for use on the road.',
+    'The vehicle\'s existing condition and VIN are recorded with photos, each stamped with its GPS location and time, and kept with your report.',
+    'The report is an independent evaluation of the vehicle at the time of inspection. It is not a warranty or a guarantee of its future condition.',
+    'Any claim for damage said to have happened during the inspection must be raised within 24 hours. It is checked against the photos and records, and Car InspectO is responsible only as set out in the Terms and under UAE law.',
+    'This agreement, its time and your device details are saved as a record, and your data is handled under our Privacy Policy (UAE Federal Decree-Law No. 45 of 2021).',
+  ],
   demo: { customer: 'omar@example.com', inspector: 'khalid@carinspecto.com' },
   plans: { basic: 249, standard: 399, premium: 599 },   // excl. tax; the live prices live in the database and are edited by the admin
   payMethodsText: 'Credit/debit cards and Apple Pay (or cash on arrival)',

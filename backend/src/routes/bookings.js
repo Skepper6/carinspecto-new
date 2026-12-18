@@ -11,11 +11,13 @@ import { parse } from './auth.js';
 const router = Router();
 router.use(requireAuth);
 
+// Chassis / VIN: 17 characters on newer cars, shorter (5-17, may include a hyphen) on older ones.
+const vinRule = z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{5,17}$/, 'Enter the VIN / chassis number (5 to 17 letters or digits, no spaces)');
 const str = (n = 120) => z.string().trim().min(1).max(n);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a valid date.');
 const time = z.string().regex(/^\d{2}:\d{2}$/, 'Choose a valid time.');
 const createSchema = z.object({
-  car: z.object({ make: str(60), model: str(80), year: z.number().int().min(1950).max(new Date().getFullYear() + 1), vin: z.string().trim().toUpperCase().regex(/^[A-HJ-NPR-Z0-9]{17}$/, 'Enter the 17-character VIN (chassis number)') }).passthrough(),
+  car: z.object({ make: str(60), model: str(80), year: z.number().int().min(1950).max(new Date().getFullYear() + 1), vin: vinRule }).passthrough(),
   location: z.object({ city: str(40) }).passthrough(),
   date, time, purpose: str(120), planId: str(40),
   promo: z.string().trim().max(30).optional().default(''),
@@ -64,6 +66,19 @@ router.post('/', requireRole('customer'), async (req, res) => {
   const mineNote = await notify(customer._id, 'Booking confirmed', `${code} is confirmed. We will assign an inspector shortly.`, '/app/bookings');
   mailBookingConfirmed(customer._id, booking);
   await send(res, { bookings: [booking.toJSON()], payments: [payment.toJSON()], notifications: [mineNote.toJSON()] }, { status: 201 });
+});
+
+router.post('/:code/vin', requireRole('admin'), async (req, res) => {
+  const { vin } = parse(z.object({ vin: vinRule }), req.body);
+  const b = await find(req.params.code);
+  if (['completed', 'cancelled'].includes(b.status)) fail(409, `A ${b.status} booking cannot be changed.`);
+  const old = b.car?.vin || '';
+  if (old === vin) fail(400, 'That is already the VIN on this booking.');
+  b.car = { ...b.car, vin };
+  b.markModified('car');
+  b.timeline.push({ at: now(), label: `VIN corrected${old ? ` from ${old}` : ''} to ${vin}`, by: req.user.name });
+  await b.save();
+  await send(res, { bookings: [b.toJSON()] });
 });
 
 router.post('/:code/assign', requireRole('admin'), async (req, res) => {

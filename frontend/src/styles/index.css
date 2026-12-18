@@ -895,6 +895,11 @@ select.input { border-radius: var(--radius-md); }
 .legal-body { max-width: 760px; margin: 0 auto; padding: clamp(24px, 5vw, 56px) clamp(16px, 5vw, 24px) 72px; display: flex; flex-direction: column; gap: 16px; }
 .legal-body h1 { font-size: clamp(26px, 4vw, 34px); }
 .legal-body p { line-height: 1.75; font-size: 15px; white-space: pre-wrap; }
+.legal-body h2 { font-size: 19px; margin-top: 14px; }
+.legal-body ul { list-style: disc; margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; line-height: 1.7; font-size: 15px; }
+.legal-body-inline h2 { font-size: 15px; margin: 14px 0 4px; }
+.legal-body-inline p, .legal-body-inline li { font-size: 13.5px; line-height: 1.65; }
+.legal-body-inline ul { list-style: disc; padding-left: 20px; margin: 4px 0; }
 .legal-foot { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 12px; }
 .legal-foot a { color: var(--primary); font-weight: 700; }
 
@@ -1589,3 +1594,6 @@ input[type='date']::-webkit-calendar-picker-indicator { cursor: pointer; opacity
 @media (min-width: 901px) { .q-main:has(.pf-4) { grid-template-columns: minmax(0, 1fr) auto; } .pf.pf-4 { flex-wrap: nowrap; } }
 .pf.pf-4 { gap: 5px; } .pf.pf-4 button { padding: 7px 10px; }
 @media (max-width: 520px) { .pf.pf-4 { display: grid; grid-template-columns: 1fr 1fr; width: 100%; justify-self: stretch; } .pf.pf-4 button { justify-content: center; padding: 10px 8px; } }
+/* sign-in / sign-up: site nav and footer on phones and tablets only; the desktop page stays as it was */
+@media (max-width: 900px) { .auth-with-chrome > .auth-page { min-height: calc(100vh - 88px); } }
+@media (min-width: 901px) { .auth-with-chrome > .home-nav, .auth-with-chrome > .home-foot { display: none; } }

@@ -87,7 +87,7 @@ const loc = { building: X.building, street: X.street, area: X.area, city: X.city
 const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 const bad = await call('POST', '/bookings', { token: omar, body: { car, location: loc, date: '2001-01-01', time: '10:00', purpose: 'Routine check-up', planId: 'standard', method: 'Cash on arrival', payStatus: 'pending' } });
 ok(bad.status === 400, 'past date rejected');
-ok((await call('POST', '/bookings', { token: omar, body: { car: { ...car, vin: 'SHORT123' }, location: loc, date: tomorrow, time: '10:00', purpose: 'x', planId: 'standard', method: 'Cash', payStatus: 'pending' } })).status === 400, 'VIN that is not 17 characters rejected');
+ok((await call('POST', '/bookings', { token: omar, body: { car: { ...car, vin: 'AB1' }, location: loc, date: tomorrow, time: '10:00', purpose: 'x', planId: 'standard', method: 'Cash', payStatus: 'pending' } })).status === 400, 'VIN that is not 17 characters rejected');
 const { vin: _v, ...carNoVin } = car;
 ok((await call('POST', '/bookings', { token: omar, body: { car: carNoVin, location: loc, date: tomorrow, time: '10:00', purpose: 'x', planId: 'standard', method: 'Cash', payStatus: 'pending' } })).status === 400, 'booking without a VIN rejected');
 ok((await call('POST', '/bookings', { token: omar, body: { car, location: loc, date: tomorrow, time: '10:00', purpose: 'x', planId: 'nope', method: 'Cash', payStatus: 'pending' } })).status === 400, 'unknown plan rejected');

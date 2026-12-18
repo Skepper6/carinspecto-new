@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useDB } from '../lib/db';
 import { Logo } from '../components/ui/kit';
 import { COMPANY } from '../lib/constants';
+import LegalText from '../components/LegalText';
 
 const PAGES = {
   terms: { title: 'Terms & Conditions', field: 'terms' },
@@ -23,7 +24,7 @@ export default function Legal({ kind }) {
       <main className="legal-body">
         <h1>{page.title}</h1>
         {text?.trim()
-          ? text.trim().split(/\n{2,}/).map((para, i) => <p key={i}>{para}</p>)
+          ? <LegalText text={text} />
           : <p className="muted">This page has not been published yet.</p>}
         <p className="legal-foot muted small">Questions? Contact us at {COMPANY.email} · <Link to={other[0]}>{other[1]}</Link></p>
       </main>

@@ -23,6 +23,7 @@ export default function BookingModal({ bookingId, onClose, footer }) {
             <dl className="kv col">
               <div><dt>Vehicle</dt><dd>{carName(d.b.car)} · {d.b.car.type}</dd></div>
               <div><dt>Fuel / Reg.</dt><dd>{d.b.car.fuel} · {d.b.car.reg}</dd></div>
+              {d.b.car.vin && <div><dt>VIN</dt><dd>{d.b.car.vin}</dd></div>}
               <div><dt>Plan</dt><dd>{d.plan?.name} ({d.plan?.checkpoints} checkpoints)</dd></div>
               <div><dt>Slot</dt><dd>{fmtDate(d.b.date)} at {fmtTime(d.b.time)}</dd></div>
               <div><dt>Location</dt><dd>{d.b.location.address}, {d.b.location.city}</dd></div>

@@ -9,6 +9,7 @@ import Button from '../components/ui/Button';
 import { PORTALS, SERVICE_AREA } from '../lib/constants';
 import { market } from '../lib/market';
 import { googleEnabled } from '../services/auth';
+import { SiteNav, SiteFooter } from '../components/layout/SiteChrome';
 
 // One-click test logins.
 //  - on your own computer (npm run dev) they use the seeded demo accounts
@@ -110,6 +111,8 @@ export default function Login({ signup: signupMode = false }) {
   const [title, sub] = isSignup ? ['Create your account', "Know your car's true condition with a certified inspector."] : COPY[role];
 
   return (
+    <div className="home auth-with-chrome">
+    <SiteNav />
     <div className="auth-page">
       <aside className="auth-hero">
         <Link to="/" className="back-link"><ArrowLeft size={16} /> Back to website</Link>
@@ -171,6 +174,8 @@ export default function Login({ signup: signupMode = false }) {
           )}
         </form>
       </section>
+    </div>
+    <SiteFooter />
     </div>
   );
 }

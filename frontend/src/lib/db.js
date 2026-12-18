@@ -169,6 +169,7 @@ export async function createBooking(_customer, form, plan, promoCode = '', payme
   });
   return data.bookings[0];
 }
+export const correctVin = (bookingId, vin) => mutation('POST', `/bookings/${bookingId}/vin`, { vin });
 export const assignInspector = (bookingId, inspectorId) => mutation('POST', `/bookings/${bookingId}/assign`, { inspectorId });
 export const cancelBooking = (bookingId) => mutation('POST', `/bookings/${bookingId}/cancel`);
 export const rescheduleBooking = (bookingId, date, time) => mutation('POST', `/bookings/${bookingId}/reschedule`, { date, time });

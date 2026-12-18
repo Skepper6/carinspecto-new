@@ -6,6 +6,15 @@ import { useDB } from '../lib/db';
 import { Logo } from '../components/ui/kit';
 import Button from '../components/ui/Button';
 import { COMPANY } from '../lib/constants';
+import { market } from '../lib/market';
+import LegalText from '../components/LegalText';
+
+const DEFAULT_POINTS = (name) => [
+  'The inspector will examine the vehicle, operate its systems and drive it for a short road test. Some checks need the bonnet, boot and doors opened and the vehicle lifted or the underbody viewed.',
+  'Photos of the vehicle will be taken and kept with your report.',
+  `${name} gives an independent evaluation of the vehicle's condition at the time of inspection. It does not guarantee the vehicle's future condition.`,
+  'Any existing marks, damage or faults are recorded in the report. Any claim about damage said to have happened during the inspection must be raised with us the same day and will be checked against these photos and records.',
+];
 
 // Public page opened from the WhatsApp message: the customer reads the terms and agrees or declines. The answer is saved on the booking.
 export default function Consent() {
@@ -41,12 +50,9 @@ export default function Consent() {
             <section className="consent-terms" aria-label="Terms">
               <h3><ShieldCheck size={18} /> What you are agreeing to</h3>
               <ul>
-                <li>The inspector will examine the vehicle, operate its systems and drive it for a short road test. Some checks need the bonnet, boot and doors opened and the vehicle lifted or the underbody viewed.</li>
-                <li>Photos of the vehicle will be taken and kept with your report.</li>
-                <li>{COMPANY.name} gives an independent evaluation of the vehicle's condition at the time of inspection. It does not guarantee the vehicle's future condition.</li>
-                <li>Any existing marks, damage or faults are recorded in the report. Any claim about damage said to have happened during the inspection must be raised with us the same day and will be checked against these photos and records.</li>
+                {(market.consentPoints || DEFAULT_POINTS(COMPANY.name)).map((t, i) => <li key={i}>{t}</li>)}
               </ul>
-              {terms?.trim() && <details><summary>Full Terms &amp; Conditions</summary>{terms.trim().split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}</details>}
+              {terms?.trim() && <details><summary>Full Terms &amp; Conditions</summary><div className="legal-body-inline"><LegalText text={terms} /></div></details>}
               <p className="small muted"><Link to="/terms" target="_blank">Open the full Terms &amp; Conditions</Link> · <Link to="/privacy" target="_blank">Privacy Policy</Link></p>
             </section>
 

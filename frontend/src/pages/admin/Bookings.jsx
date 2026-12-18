@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, FileText, UserPlus, ClipboardList, XCircle } from 'lucide-react';
+import { Download, FileText, UserPlus, ClipboardList, XCircle, Pencil } from 'lucide-react';
 import { useUI } from '../../context/UIContext';
 import { useDB, cancelBooking } from '../../lib/db';
 import { Avatar, PageHeader, PayBadge, SearchInput, StatusBadge, Tabs, useLoading, FilterBar, useFilters, inRange } from '../../components/ui/kit';
@@ -7,6 +7,7 @@ import Button from '../../components/ui/Button';
 import DataTable from '../../components/ui/DataTable';
 import BookingModal from '../../components/shared/BookingModal';
 import AssignModal from '../../components/shared/AssignModal';
+import VinModal from '../../components/shared/VinModal';
 import ReportModal from '../../components/shared/ReportModal';
 import DownloadReportButton from '../../components/shared/DownloadReportButton';
 import { CITIES, ALL_REGIONS } from '../../lib/constants';
@@ -21,6 +22,7 @@ export default function Bookings() {
   const flt = useFilters();
   const [view, setView] = useState(null);
   const [assign, setAssign] = useState(null);
+  const [vinFix, setVinFix] = useState(null);
   const [report, setReport] = useState(null);
 
   const user = (id) => s.users.find((u) => u.id === id);
@@ -77,10 +79,12 @@ export default function Bookings() {
         <>
           {!['cancelled', 'completed'].includes(b.status) && <Button variant="danger-ghost" icon={XCircle} onClick={() => cancel(b)}>Cancel</Button>}
           {!['cancelled', 'completed'].includes(b.status) && <Button variant="outline" icon={UserPlus} onClick={() => setAssign(b)}>{b.inspectorId ? 'Reassign' : 'Assign inspector'}</Button>}
+          {!['cancelled', 'completed'].includes(b.status) && <Button variant="outline" icon={Pencil} onClick={() => setVinFix(b)}>Correct VIN</Button>}
           {b.status === 'completed' && <Button icon={FileText} onClick={() => setReport(b.id)}>View report</Button>}
         </>
       )} />
       <AssignModal booking={assign} onClose={() => setAssign(null)} />
+      <VinModal booking={vinFix} onClose={() => setVinFix(null)} />
       <ReportModal bookingId={report} onClose={() => setReport(null)} />
     </div>
   );
