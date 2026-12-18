@@ -109,6 +109,9 @@ ok((await call('POST', `/inspections/${bk.id}/start`, { token: omar })).status =
 const otherInsp = as.state.users.find((u) => u.role === 'inspector' && u.id !== is.user.id && u.status === 'active');
 const otherTok = await login(otherInsp.email, 'demo123', 'inspector');
 ok((await call('POST', `/inspections/${bk.id}/start`, { token: otherTok })).status === 403, 'a different inspector cannot start it');
+// the consent gate is off by default (CONSENT_REQUIRED=true turns it on); its checks only run when the server has it on
+const consentOn = (await call('GET', `/inspections/${bk.id}/consent`, { token: khalid })).json?.required === true;
+if (consentOn) {
 ok((await call('POST', `/inspections/${bk.id}/start`, { token: khalid })).status === 403, 'cannot start before the customer agrees to the terms');
 ok((await call('POST', `/inspections/${bk.id}/consent/request`, { token: otherTok })).status === 403, 'a different inspector cannot send the consent request');
 const cr1 = await call('POST', `/inspections/${bk.id}/consent/request`, { token: khalid });
@@ -122,6 +125,8 @@ const cr2 = await call('POST', `/inspections/${bk.id}/consent/request`, { token:
 const tok2 = cr2.json.link.split('/').pop();
 ok((await call('GET', `/consent/${tok1}`)).status === 404, 'a newer request invalidates the old link');
 ok((await call('POST', `/consent/${tok2}`, { body: { decision: 'agree' } })).json?.status === 'agreed', 'customer agrees');
+}
+else ok(true, 'consent gate is off (CONSENT_REQUIRED not true) – inspection starts directly');
 const started = await call('POST', `/inspections/${bk.id}/start`, { token: khalid });
 ok(started.json?.bookings?.[0]?.status === 'ongoing', 'assigned inspector starts -> ongoing');
 ok((await call('POST', `/bookings/${bk.id}/reschedule`, { token: omar, body: { date: tomorrow, time: '15:30' } })).status === 409, 'cannot reschedule once ongoing');

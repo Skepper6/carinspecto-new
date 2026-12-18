@@ -26,8 +26,8 @@ async function myBooking(code, user) {
 }
 
 // Customer consent: tapping "Start inspection" sends the customer the terms on WhatsApp; the inspection only starts once they agree.
-// CONSENT_REQUIRED=false switches the check off.
-const consentRequired = () => process.env.CONSENT_REQUIRED !== 'false';
+// Off by default until WhatsApp is connected: set CONSENT_REQUIRED=true to make it compulsory.
+const consentRequired = () => process.env.CONSENT_REQUIRED === 'true';
 
 router.post('/:code/consent/request', requireRole('inspector'), async (req, res) => {
   const b = await myBooking(req.params.code, req.user);

@@ -310,14 +310,14 @@ function ConsentGate({ id, booking, toast }) {
         <ShieldCheck size={34} className="gate-ico" />
         <h2>{carName(booking.car)}</h2>
         <p className="muted">{booking.id} · {booking.car.reg}</p>
-        {!info && <p className="muted"><i className="spinner" /> Checking…</p>}
-        {info && st === 'none' && (
+        {(!info || info.required === false) && <p className="muted"><i className="spinner" /> {info ? 'Starting…' : 'Checking…'}</p>}
+        {info?.required !== false && info && st === 'none' && (
           <>
             <p>Before the inspection starts, the customer must read and agree to the terms and conditions. Tap below and we send them to the customer on WhatsApp.</p>
             <Button icon={MessageCircle} loading={busy} onClick={send}>Start inspection</Button>
           </>
         )}
-        {info && st === 'pending' && (
+        {info?.required !== false && info && st === 'pending' && (
           <>
             <p className="gate-wait"><i className="spinner" /> {info.via === 'whatsapp' ? 'Waiting for the customer to agree on WhatsApp…' : 'Waiting for the customer to agree…'}</p>
             <p className="muted small">The inspection starts by itself as soon as they agree. Keep this screen open.</p>
@@ -331,7 +331,7 @@ function ConsentGate({ id, booking, toast }) {
             <Button variant="ghost" size="sm" icon={RefreshCw} loading={busy} onClick={send}>Send again</Button>
           </>
         )}
-        {info && st === 'declined' && (
+        {info?.required !== false && info && st === 'declined' && (
           <>
             <div className="finish-box"><b><AlertCircle size={16} /> The customer declined the terms</b><ul><li>The inspection cannot go ahead. Please tell the office.</li></ul></div>
             <Button variant="outline" icon={RefreshCw} loading={busy} onClick={send}>Send the request again</Button>
