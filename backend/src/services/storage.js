@@ -6,6 +6,11 @@ const { DO_SPACES_BUCKET: bucket, DO_SPACES_ENDPOINT: endpoint, DO_SPACES_KEY: k
 
 export const storageEnabled = Boolean(bucket && endpoint && key && secret);
 
+// Optional folder inside the bucket (DO_SPACES_PREFIX=india), so two markets can share one bucket without mixing files.
+// It is added here only: the database keeps the plain keys ("inspections/CI-1001/…"), so nothing else changes.
+const folder = (process.env.DO_SPACES_PREFIX || '').trim().replace(/^\/+|\/+$/g, '');
+const fullKey = (objectKey) => (folder ? `${folder}/${objectKey}` : objectKey);
+
 const client = storageEnabled ? new S3Client({
   region: region || 'us-east-1', endpoint, forcePathStyle: true,
   credentials: { accessKeyId: key, secretAccessKey: secret },
@@ -15,13 +20,13 @@ const client = storageEnabled ? new S3Client({
 const wrap = (e) => { console.error('Storage error:', e?.name, e?.message); return new HttpError(502, 'Could not reach the file storage. Please try again.'); };
 
 export async function putObject(objectKey, body, contentType) {
-  try { await client.send(new PutObjectCommand({ Bucket: bucket, Key: objectKey, Body: body, ContentType: contentType })); }
+  try { await client.send(new PutObjectCommand({ Bucket: bucket, Key: fullKey(objectKey), Body: body, ContentType: contentType })); }
   catch (e) { throw wrap(e); }
 }
 
 export async function getObject(objectKey) {
   try {
-    const r = await client.send(new GetObjectCommand({ Bucket: bucket, Key: objectKey }));
+    const r = await client.send(new GetObjectCommand({ Bucket: bucket, Key: fullKey(objectKey) }));
     return { body: Buffer.from(await r.Body.transformToByteArray()), contentType: r.ContentType || 'application/octet-stream' };
   } catch (e) {
     if (e?.name === 'NoSuchKey') return null;
@@ -30,6 +35,6 @@ export async function getObject(objectKey) {
 }
 
 export async function deleteObject(objectKey) {
-  try { await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey })); }
+  try { await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: fullKey(objectKey) })); }
   catch (e) { throw wrap(e); }
 }
