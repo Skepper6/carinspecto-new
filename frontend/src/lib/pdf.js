@@ -194,7 +194,7 @@ export async function generateReportPDF({ booking, inspection, plan, customer, i
   textColor(doc, GREY); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
   doc.text(`Verified by ${COMPANY.name}`, left + pw / 2, ly + 14, { align: 'center' });
   ly += 44;
-  [['Date', fmtDate(booking.date, { year: 'numeric', month: '2-digit', day: '2-digit' })], ['Time', slotRange(booking.time)], ['Inspection type', `${plan.name} (${plan.checkpoints} checkpoints)`], ['VIN number (checked by inspector)', sv('vin') || '—'], ['VIN given by customer', booking.car?.vin ? `${booking.car.vin}${sv('vin') ? (String(sv('vin')).trim() === booking.car.vin ? ' (matches)' : ' (DOES NOT MATCH)') : ''}` : '—']].forEach(([k, val]) => {
+  [['Date', fmtDate(booking.date, { year: 'numeric', month: '2-digit', day: '2-digit' })], ['Time', slotRange(booking.time)], ['Inspection type', `${plan.name} (${plan.checkpoints} checkpoints)`], ['VIN number (confirmed by inspector)', sv('vin') || '—'], ['VIN given by customer', booking.car?.vin ? `${booking.car.vin}${sv('vin') ? (String(sv('vin')).trim() === booking.car.vin ? ' (unchanged)' : ' (CORRECTED by inspector)') : ''}` : '—']].forEach(([k, val]) => {
     fill(doc, ORANGE); doc.roundedRect(left, ly - 9, 20, 20, 5, 5, 'F');
     textColor(doc, INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.text(k, left + 30, ly + 1);
     textColor(doc, GREY); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text(String(val), left + 30, ly + 14);
@@ -621,6 +621,36 @@ export async function generateReportPDF({ booking, inspection, plan, customer, i
       if (issues.length > SHOW) { ensure(16); textColor(doc, GREY); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(`+ ${issues.length - SHOW} more defects – see the sections above.`, M + 14, y + 8); y += 16; }
     }
     y += 10;
+  }
+
+  /* ---------- where each photo was taken (location saved by the phone when the photo was taken) ---------- */
+  {
+    const rows = [];
+    for (const s of sections) for (const it of s.items) {
+      const c = inspection.data?.[s.id]?.[it.id]; const ps = c?.photos ?? [];
+      ps.forEach((src, i) => { if (typeof src === 'string' && src.startsWith('data:image')) rows.push({ what: `${s.title} – ${it.label}${ps.length > 1 ? ` (photo ${i + 1})` : ''}`, geo: c.photoGeo?.[i] }); });
+    }
+    photos.forEach((ph) => rows.push({ what: `Photos – ${ph.category}${ph.shot ? ` – ${ph.shot}` : ''}`, geo: ph.geo }));
+    if (rows.length) {
+      startSection('Photo Locations', 80);
+      const located = rows.filter((r) => r.geo).length;
+      textColor(doc, SLATE); doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      { const il = wrapTxt(`${located} of ${rows.length} photos carry the location recorded by the inspector's phone when the photo was taken. Click the coordinates to open the spot in Google Maps.`, CW - 8, 9); ensure(il.length * 12 + 8); il.forEach((l, i) => doc.text(l, M + 4, y + 10 + i * 12)); y += il.length * 12 + 10; }
+      for (const r of rows) {
+        const lines = wrapTxt(r.what, CW - 290, 8.5);
+        const h = Math.max(lines.length * 11, 12) + 7;
+        ensure(h);
+        fill(doc, CARD); doc.roundedRect(M, y, CW, h, 4, 4, 'F');
+        textColor(doc, INK); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+        lines.forEach((l, i) => doc.text(l, M + 10, y + 11 + i * 11));
+        if (r.geo) {
+          textColor(doc, INDIGO); doc.textWithLink(`${r.geo.lat}, ${r.geo.lng}  (±${r.geo.acc ?? '?'} m)`, M + CW - 240, y + 11, { url: `https://www.google.com/maps?q=${r.geo.lat},${r.geo.lng}` });
+          textColor(doc, GREY); doc.text(fmtDateTime(r.geo.at), M + CW - 78, y + 11);
+        } else { textColor(doc, GREY); doc.text('No location recorded', M + CW - 240, y + 11); }
+        y += h + 3;
+      }
+      y += 6;
+    }
   }
 
   /* ---------- inspector comment ---------- */

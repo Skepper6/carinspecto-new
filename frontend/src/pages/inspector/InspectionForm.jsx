@@ -125,7 +125,7 @@ function ItemRow({ item, cell, onChange, toast, customerVin }) {
         {item.type === 'number' && <input className="input" type="number" min="0" step="any" value={cell?.v ?? ''} onChange={(e) => set({ v: e.target.value === '' ? undefined : Number(e.target.value) })} />}
         {item.type === 'month' && <MonthPicker value={cell?.v} onChange={(v) => set({ v })} />}
         {item.type === 'text' && <input className="input" value={cell?.v ?? ''} placeholder={item.placeholder} onChange={(e) => set({ v: item.id === 'vin' ? e.target.value.toUpperCase().replace(/\s/g, '') : e.target.value })} />}
-        {item.id === 'vin' && customerVin && (() => { const t = (cell?.v ?? '').trim(); const ok = t && t === customerVin; return <p className={`vin-check ${!t ? '' : ok ? 'ok' : 'bad'}`}>Customer entered: <b>{customerVin}</b>{t ? (ok ? ' – matches ✓' : ' – does NOT match what you typed. Re-check the car and note it in the comments.') : ' – type the VIN from the car to compare.'}</p>; })()}
+        {item.id === 'vin' && customerVin && (cell?.v ?? '').trim() !== customerVin && <p className="vin-check bad">Customer entered: <b>{customerVin}</b></p>}
         {item.type === 'textarea' && <textarea className="input q-obs" rows={4} value={cell?.v ?? ''} placeholder={item.placeholder} onChange={(e) => set({ v: e.target.value })} />}
         {item.type === 'panel' && (
           <SelectBox className="input" value={cell?.v ?? ''} onChange={(e) => set({ v: e.target.value || undefined, defects: cell?.defects ?? [] })}>
@@ -369,6 +369,8 @@ function InspectionFormInner({ id }) {
     const d = structuredClone(stored?.data ?? {});
     const vt = booking?.car?.type;
     if (vt && !d.summary?.vehicleType && ['Sedan', 'SUV', 'Hatchback', 'Coupe', 'Pickup'].includes(vt)) d.summary = { ...d.summary, vehicleType: { v: vt } };
+    // the VIN the customer gave when booking is filled in; the inspector confirms it on the car and corrects it if it differs
+    if (booking?.car?.vin && !d.summary?.vin) d.summary = { ...d.summary, vin: { v: booking.car.vin } };
     return d;
   });
   const [photos, setPhotos] = useState(() => stored?.photos ?? []);
@@ -441,6 +443,15 @@ function InspectionFormInner({ id }) {
   };
   const frameType = data.chassis?.frameType?.v ?? frameTypeOf(data.summary?.vehicleType?.v ?? booking.car?.type);
   const markAllPass = (s) => { setData((d) => ({ ...d, [s.id]: passAllValues(s, d[s.id]) })); setDirty(true); toast.success('Unanswered checks marked as pass – now flag the exceptions.'); };
+  // Next section: stops while a required item of this section (VIN, odometer, OBD observations …) is still empty
+  const goNext = () => {
+    const sec = steps[step]?.section;
+    if (sec && !completed) {
+      const open = sec.items.filter((it) => it.req && isShown(it, data[sec.id]) && !isAnswered(data[sec.id]?.[it.id]));
+      if (open.length) { toast.error(open.map((it) => it.label).join('  ·  '), 'Fill this in before the next section'); return; }
+    }
+    goStep(step + 1);
+  };
   const goStep = (i) => { setStep(i); if (!wide && mainRef.current && mainRef.current.getBoundingClientRect().top < 0) mainRef.current.scrollIntoView({ block: 'start' }); };
 
   // A named shot replaces the earlier photo of that shot (retake); the cover is always a single photo; extras are added.
@@ -653,7 +664,7 @@ function InspectionFormInner({ id }) {
 
           <footer className="wizard-foot">
             <Button variant="ghost" icon={ArrowLeft} disabled={step === 0} onClick={() => goStep(step - 1)}>Previous</Button>
-            {step < steps.length - 1 ? <Button onClick={() => goStep(step + 1)}>Next section <ArrowRight size={16} /></Button>
+            {step < steps.length - 1 ? <Button onClick={goNext}>Next section <ArrowRight size={16} /></Button>
               : completed ? <Button icon={Save} onClick={saveEdits} disabled={!dirty}>Save changes</Button>
                 : <Button icon={Flag} disabled={missing.length > 0} onClick={() => setFinishOpen(true)}>End inspection</Button>}
           </footer>

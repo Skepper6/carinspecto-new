@@ -155,7 +155,7 @@ export const SECTIONS = [
   {
     id: 'summary', title: 'Vehicle Summary', icon: 'Car',
     items: [
-      { id: 'vin', label: 'VIN / chassis number – type what is printed on the car and confirm it at all 3 places', type: 'text', req: true, placeholder: 'e.g. WDB2304701F157232' },
+      { id: 'vin', label: 'VIN / chassis number', type: 'text', req: true, placeholder: 'e.g. WDB2304701F157232' },
       { id: 'vinPhoto1', label: 'VIN photo 1 – windscreen / dashboard plate', type: 'camera', req: true },
       { id: 'vinPhoto2', label: 'VIN photo 2 – door pillar sticker', type: 'camera', req: true },
       { id: 'vinPhoto3', label: 'VIN photo 3 – punched chassis number (engine bay)', type: 'camera', req: true },

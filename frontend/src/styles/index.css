@@ -1585,3 +1585,7 @@ input[type='date']::-webkit-calendar-picker-indicator { cursor: pointer; opacity
 .login-role .tabs { width: 100% !important; }
 
 .vin-check { grid-column: 1 / -1; margin: 6px 0 0; font-size: 13px; color: var(--muted); } .vin-check.ok { color: var(--green); font-weight: 700; } .vin-check.bad { color: var(--red); font-weight: 700; }
+/* four buttons (Pass / Fail / N/A / No dipstick): one row on desktop and tablet, compact so it also fits on a phone */
+@media (min-width: 901px) { .q-main:has(.pf-4) { grid-template-columns: minmax(0, 1fr) auto; } .pf.pf-4 { flex-wrap: nowrap; } }
+.pf.pf-4 { gap: 5px; } .pf.pf-4 button { padding: 7px 10px; }
+@media (max-width: 520px) { .pf.pf-4 { display: grid; grid-template-columns: 1fr 1fr; width: 100%; justify-self: stretch; } .pf.pf-4 button { justify-content: center; padding: 10px 8px; } }
