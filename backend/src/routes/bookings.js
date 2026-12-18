@@ -15,7 +15,7 @@ const str = (n = 120) => z.string().trim().min(1).max(n);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a valid date.');
 const time = z.string().regex(/^\d{2}:\d{2}$/, 'Choose a valid time.');
 const createSchema = z.object({
-  car: z.object({ make: str(60), model: str(80), year: z.number().int().min(1950).max(new Date().getFullYear() + 1) }).passthrough(),
+  car: z.object({ make: str(60), model: str(80), year: z.number().int().min(1950).max(new Date().getFullYear() + 1), vin: z.string().trim().toUpperCase().regex(/^[A-HJ-NPR-Z0-9]{17}$/, 'Enter the 17-character VIN (chassis number)') }).passthrough(),
   location: z.object({ city: str(40) }).passthrough(),
   date, time, purpose: str(120), planId: str(40),
   promo: z.string().trim().max(30).optional().default(''),

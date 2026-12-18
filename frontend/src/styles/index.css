@@ -1583,3 +1583,5 @@ input[type='date']::-webkit-calendar-picker-indicator { cursor: pointer; opacity
 /* sign-in page: the Customer / Inspector / Admin tabs show on phones too, so the extra phone dropdown is hidden here */
 .login-role .tabs-select, .login-role .selbtn.tabs-select { display: none !important; }
 .login-role .tabs { width: 100% !important; }
+
+.vin-check { grid-column: 1 / -1; margin: 6px 0 0; font-size: 13px; color: var(--muted); } .vin-check.ok { color: var(--green); font-weight: 700; } .vin-check.bad { color: var(--red); font-weight: 700; }

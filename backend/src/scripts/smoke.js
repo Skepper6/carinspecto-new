@@ -82,11 +82,14 @@ const self = await call('PATCH', `/users/${myId}`, { token: omar, body: { role: 
 ok(self.status === 200 && self.json.users[0].role === 'customer' && self.json.users[0].email === D.customer && self.json.users[0].status === 'active' && self.json.users[0].phone === X.phone, 'self-edit ignores role/email/status, keeps allowed fields');
 
 section('Booking lifecycle');
-const car = { type: 'SUV', make: 'Toyota', model: 'Prado', year: 2020, fuel: 'Petrol', reg: X.reg };
+const car = { type: 'SUV', make: 'Toyota', model: 'Prado', year: 2020, fuel: 'Petrol', reg: X.reg, vin: 'WDB2304701F157232' };
 const loc = { building: X.building, street: X.street, area: X.area, city: X.city, address: `${X.building}, ${X.street}, ${X.area}` };
 const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 const bad = await call('POST', '/bookings', { token: omar, body: { car, location: loc, date: '2001-01-01', time: '10:00', purpose: 'Routine check-up', planId: 'standard', method: 'Cash on arrival', payStatus: 'pending' } });
 ok(bad.status === 400, 'past date rejected');
+ok((await call('POST', '/bookings', { token: omar, body: { car: { ...car, vin: 'SHORT123' }, location: loc, date: tomorrow, time: '10:00', purpose: 'x', planId: 'standard', method: 'Cash', payStatus: 'pending' } })).status === 400, 'VIN that is not 17 characters rejected');
+const { vin: _v, ...carNoVin } = car;
+ok((await call('POST', '/bookings', { token: omar, body: { car: carNoVin, location: loc, date: tomorrow, time: '10:00', purpose: 'x', planId: 'standard', method: 'Cash', payStatus: 'pending' } })).status === 400, 'booking without a VIN rejected');
 ok((await call('POST', '/bookings', { token: omar, body: { car, location: loc, date: tomorrow, time: '10:00', purpose: 'x', planId: 'nope', method: 'Cash', payStatus: 'pending' } })).status === 400, 'unknown plan rejected');
 ok((await call('POST', '/bookings', { token: omar, body: { car, location: loc, date: tomorrow, time: '10:00', purpose: 'x', planId: 'standard', promo: 'FAKE', method: 'Cash', payStatus: 'pending' } })).status === 400, 'invalid promo rejected');
 const created = await call('POST', '/bookings', { token: omar, body: { car, location: loc, date: tomorrow, time: '11:00', purpose: 'Pre-purchase check', planId: 'standard', promo: 'FIRST10', method: 'Cash on arrival', payStatus: 'pending', price: 1 } });

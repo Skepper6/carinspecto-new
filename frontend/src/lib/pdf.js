@@ -194,7 +194,7 @@ export async function generateReportPDF({ booking, inspection, plan, customer, i
   textColor(doc, GREY); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
   doc.text(`Verified by ${COMPANY.name}`, left + pw / 2, ly + 14, { align: 'center' });
   ly += 44;
-  [['Date', fmtDate(booking.date, { year: 'numeric', month: '2-digit', day: '2-digit' })], ['Time', slotRange(booking.time)], ['Inspection type', `${plan.name} (${plan.checkpoints} checkpoints)`], ['VIN number', sv('vin') || '—']].forEach(([k, val]) => {
+  [['Date', fmtDate(booking.date, { year: 'numeric', month: '2-digit', day: '2-digit' })], ['Time', slotRange(booking.time)], ['Inspection type', `${plan.name} (${plan.checkpoints} checkpoints)`], ['VIN number (checked by inspector)', sv('vin') || '—'], ['VIN given by customer', booking.car?.vin ? `${booking.car.vin}${sv('vin') ? (String(sv('vin')).trim() === booking.car.vin ? ' (matches)' : ' (DOES NOT MATCH)') : ''}` : '—']].forEach(([k, val]) => {
     fill(doc, ORANGE); doc.roundedRect(left, ly - 9, 20, 20, 5, 5, 'F');
     textColor(doc, INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.text(k, left + 30, ly + 1);
     textColor(doc, GREY); doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.text(String(val), left + 30, ly + 14);

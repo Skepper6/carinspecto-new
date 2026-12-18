@@ -96,7 +96,7 @@ function CameraRow({ item, cell, onChange }) {
   );
 }
 
-function ItemRow({ item, cell, onChange, toast }) {
+function ItemRow({ item, cell, onChange, toast, customerVin }) {
   const [cam, setCam] = useState(false);
   const set = (patch) => onChange({ ...cell, ...patch });
   const g = gradeItem(item, cell);
@@ -124,7 +124,8 @@ function ItemRow({ item, cell, onChange, toast }) {
         {item.type === 'select' && cell?.v === 'Other' && <input className="input" autoFocus placeholder="Please specify" value={cell?.other ?? ''} onChange={(e) => set({ other: e.target.value })} style={{ gridColumn: '2' }} />}
         {item.type === 'number' && <input className="input" type="number" min="0" step="any" value={cell?.v ?? ''} onChange={(e) => set({ v: e.target.value === '' ? undefined : Number(e.target.value) })} />}
         {item.type === 'month' && <MonthPicker value={cell?.v} onChange={(v) => set({ v })} />}
-        {item.type === 'text' && <input className="input" value={cell?.v ?? ''} placeholder={item.placeholder} onChange={(e) => set({ v: e.target.value })} />}
+        {item.type === 'text' && <input className="input" value={cell?.v ?? ''} placeholder={item.placeholder} onChange={(e) => set({ v: item.id === 'vin' ? e.target.value.toUpperCase().replace(/\s/g, '') : e.target.value })} />}
+        {item.id === 'vin' && customerVin && (() => { const t = (cell?.v ?? '').trim(); const ok = t && t === customerVin; return <p className={`vin-check ${!t ? '' : ok ? 'ok' : 'bad'}`}>Customer entered: <b>{customerVin}</b>{t ? (ok ? ' – matches ✓' : ' – does NOT match what you typed. Re-check the car and note it in the comments.') : ' – type the VIN from the car to compare.'}</p>; })()}
         {item.type === 'textarea' && <textarea className="input q-obs" rows={4} value={cell?.v ?? ''} placeholder={item.placeholder} onChange={(e) => set({ v: e.target.value })} />}
         {item.type === 'panel' && (
           <SelectBox className="input" value={cell?.v ?? ''} onChange={(e) => set({ v: e.target.value || undefined, defects: cell?.defects ?? [] })}>
@@ -571,7 +572,7 @@ function InspectionFormInner({ id }) {
                       <div key={it.id}>
                         {subChanged && <h4 className="q-sub">{it.sub}</h4>}
                         {head && it.group && <div className="q-group">{it.group}</div>}
-                        <ItemRow item={it} cell={data[cur.id]?.[it.id]} onChange={(c) => setCell(cur.id, it.id, c)} toast={toast} />
+                        <ItemRow item={it} cell={data[cur.id]?.[it.id]} onChange={(c) => setCell(cur.id, it.id, c)} toast={toast} customerVin={booking.car?.vin} />
                       </div>
                     );
                   })}

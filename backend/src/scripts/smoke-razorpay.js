@@ -89,7 +89,7 @@ try {
   const token = su.json.token;
   const plans = (await call('GET', '/public')).json.state.plans;
   const total = priceFor(plans.find((p) => p.id === 'standard').price).total;
-  const car = { type: 'SUV', make: 'Toyota', model: 'Fortuner', year: 2020, fuel: 'Diesel', reg: 'MH 02 AB 1234' };
+  const car = { type: 'SUV', make: 'Toyota', model: 'Fortuner', year: 2020, fuel: 'Diesel', reg: 'MH 02 AB 1234', vin: 'MA1TA2ZZ5L1234567' };
   const loc = { building: 'Flat 1', street: 'Linking Road', area: 'Bandra', city: 'Mumbai', address: 'Flat 1, Linking Road, Bandra' };
   const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   const book = (txnId, txnProof, time = '10:00') => call('POST', '/bookings', { token, body: { car, location: loc, date: tomorrow, time, purpose: 'Pre-purchase check', planId: 'standard', method: 'UPI / Card / Netbanking (Razorpay)', payStatus: 'paid', txnId, txnProof } });

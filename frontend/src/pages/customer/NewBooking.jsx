@@ -46,7 +46,7 @@ export default function NewBooking() {
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState(1);
   const [errors, setErrors] = useState({});
-  const [car, setCar] = useState({ type: '', make: '', model: '', year: '', fuel: '', variant: '', reg: '' });
+  const [car, setCar] = useState({ type: '', make: '', model: '', year: '', fuel: '', variant: '', reg: '', vin: '' });
   const [planId, setPlanId] = useState(plans.some((p) => p.id === params.get('plan')) ? params.get('plan') : 'standard');
   const [loc, setLoc] = useState(() => ({ ...EMPTY_ADDRESS, phone: me.phone ?? '', ...(me.addresses?.[0] ?? {}), lat: null, lng: null }));
   const [saveAddr, setSaveAddr] = useState(!me.addresses?.length);
@@ -85,6 +85,7 @@ export default function NewBooking() {
     if (step === 1) {
       ['type', 'make', 'model', 'year', 'fuel'].forEach((k) => { if (!car[k]) e[k] = 'Required'; });
       if (!car.reg.trim()) e.reg = 'Enter the registration number';
+      if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(car.vin.trim().toUpperCase())) e.vin = 'Enter the 17-character VIN (chassis number) – no spaces; letters I, O and Q are not used';
       if (car.type === 'Other' && other.type.trim().length < 2) e.typeOther = 'Please type the body type';
       if (car.fuel === 'Other' && other.fuel.trim().length < 2) e.fuelOther = 'Please type the fuel type';
       if (purpose === 'Other' && other.reason.trim().length < 3) e.reasonOther = 'Please tell us the reason';
@@ -185,6 +186,7 @@ export default function NewBooking() {
                   {car.fuel === 'Other' && <Input label="Specify fuel type" value={other.fuel} onChange={setOtherField('fuel')} placeholder="e.g. Hydrogen, LPG" error={errors.fuelOther} autoFocus />}
                   <Combobox label="Variant / trim (optional)" value={car.variant} onChange={(v) => setCarField('variant', v)} options={VARIANTS} placeholder="Select or type" allowCustom />
                   <Input className="span-2" label="Registration number" value={car.reg} onChange={upd('reg')} placeholder={market.examples.plate} error={errors.reg} />
+                  <Input className="span-2" label="VIN / chassis number" value={car.vin} onChange={(e) => upd('vin')({ target: { value: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 17) } })} placeholder="17 characters, e.g. WDB2304701F157232" error={errors.vin} hint="Printed on the vehicle registration card (and on the dashboard plate). The inspector will check it against the car." maxLength={17} autoCapitalize="characters" />
                 </div>
                 <Field label="Reason for inspection">
                   <div className="chips">{INSPECTION_REASONS.map((p) => <button key={p} type="button" className={`chip ${purpose === p ? 'on' : ''}`} onClick={() => setPurpose(p)}>{p}</button>)}</div>
