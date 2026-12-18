@@ -1283,8 +1283,6 @@ select.input { border-radius: var(--radius-md); }
   .home-nav nav .nav-signin:hover, .home-nav nav .nav-signin:active { background: rgba(255, 255, 255, .14); color: #ffb25e; }
 }
 
-/* phones: the sign-in page shows only the form for the chosen portal; admin and inspector reach theirs from the home page links */
-@media (max-width: 640px) { .login-role { display: none; } }
 
 /* ---- layout polish (all browsers) ---- */
 /* top bar side padding equals the page padding, and the menu icon lines up with the content's left edge */
@@ -1581,3 +1579,7 @@ input[type='date']::-webkit-calendar-picker-indicator { cursor: pointer; opacity
 .consent-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .consent-result { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; font-weight: 700; }
 .consent-result.ok { background: var(--green-50); color: var(--green); } .consent-result.bad { background: var(--red-50); color: var(--red); }
+
+/* sign-in page: the Customer / Inspector / Admin tabs show on phones too, so the extra phone dropdown is hidden here */
+.login-role .tabs-select, .login-role .selbtn.tabs-select { display: none !important; }
+.login-role .tabs { width: 100% !important; }

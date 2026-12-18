@@ -68,8 +68,8 @@ export default function Login({ signup: signupMode = false }) {
     return !Object.keys(e).length;
   };
 
-  // Phones hide the role tabs, so no role is sent: the server signs the account in and it opens its own portal.
-  const signInAs = () => (window.matchMedia('(max-width: 640px)').matches ? undefined : role);
+  // the chosen role tab (Customer / Inspector / Admin) is shown on every screen size and sent with the sign-in
+  const signInAs = () => role;
 
   const go = (to) => nav(loc.state?.from && loc.state.from.startsWith(PORTALS[role].home) ? loc.state.from : to, { replace: true });
 
