@@ -175,6 +175,9 @@ export const rescheduleBooking = (bookingId, date, time) => mutation('POST', `/b
 export const rateBooking = (bookingId, rating) => mutation('POST', `/bookings/${bookingId}/rate`, { rating });
 
 /* ---- inspections ---- */
+// Customer consent: Start inspection sends the terms to the customer; the inspection starts once they agree
+export const requestConsent = (bookingId) => mutation('POST', `/inspections/${bookingId}/consent/request`);
+export const getConsent = (bookingId) => api('GET', `/inspections/${bookingId}/consent`);
 export const startInspection = (bookingId) => mutation('POST', `/inspections/${bookingId}/start`);
 export const saveInspection = (bookingId, patch) => mutation('PUT', `/inspections/${bookingId}`, patch, (data) => {
   const cur = state.inspections[bookingId] ?? { bookingId };

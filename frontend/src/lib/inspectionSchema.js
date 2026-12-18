@@ -1,6 +1,9 @@
 // Structured inspection checklist modelled on a professional pre-purchase report.
 // Item types:  pf (pass / fail / n-a)  ·  select  ·  number  ·  text
-//              panel (paint state + defects + paint thickness)  ·  multi (pick any: e.g. leak sources)
+//              panel (paint state + defects + paint thickness)  ·  multi (pick any: e.g. leak sources; `other: true` adds an "Other" place + details)
+//              textarea (free observations)  ·  camera (photo-only slot, e.g. the VIN photos)
+// An item with `showIf: { id, equals }` only appears while that item of the same section has that value.
+// A pf item with `alt: { v, label, text }` gets a 4th button next to Pass / Fail / N/A (e.g. "No dipstick").
 // Items may carry `sub` (sub-heading, e.g. "Tyres") and `group` (e.g. "Front Left (FL)").
 // Stored value shape: data[sectionId][itemId] = { v, note, photos: [dataUrl], defects: [], micron }
 //   - pf / select items: `defects` holds the chosen standard findings (labels from item.defects), `note` the additional comments
@@ -20,8 +23,8 @@ const tyres = WHEELS_ST.flatMap(([k, g]) => [
 ]);
 const rims = WHEELS_ST.flatMap(([k, g]) => [
   { id: `rim${k}`, sub: 'Rims', group: g, label: 'Rim condition', type: 'pf' },
-  { id: `rimBrand${k}`, sub: 'Rims', group: g, label: 'Rim brand', type: 'text' },
   { id: `rimType${k}`, sub: 'Rims', group: g, label: 'Rim type', type: 'select', options: ['Original', 'Aftermarket'] },
+  { id: `rimBrand${k}`, sub: 'Rims', group: g, label: 'Rim brand', type: 'text', showIf: { id: `rimType${k}`, equals: 'Aftermarket' } },
 ]);
 const brakes = WHEELS.flatMap(([k, g]) => [
   { id: `brakeType${k}`, sub: 'Brakes', group: g, label: 'Brake type', type: 'select', options: ['DISC', 'DRUM'] },
@@ -123,7 +126,7 @@ const FINDINGS = {
   'Exhaust system': ['Exhaust leak', 'Rust', 'Damaged', 'Loud noise', 'Excess smoke'],
   'Visible rust': ['Surface rust', 'Heavy rust'],
   'Water scaling / dirt marks': ['Water scaling', 'Dirt marks', 'Signs of flood damage'],
-  'Transmission fluid level & condition': ['Not equipped with dipstick', 'Low fluid level', 'Dirty / burnt fluid'],
+  'Transmission fluid level & condition': ['Low fluid level', 'Dirty / burnt fluid'],
   'Gear selector': ['Hard to move', 'Loose', 'Position indicator not working'],
   'Unusual noise': ['Whining noise', 'Clunking noise', 'Grinding noise'],
   'Gear shifting': ['Delayed shifting', 'Harsh shifting', 'Slipping', 'Transmission warning light'],
@@ -143,6 +146,8 @@ export const LEAK_DETAILS = {
 };
 // A noise cannot be photographed, so noise checks take a comment only (no photo button).
 const pf = (id, label, extra = {}) => ({ id, label, type: 'pf', ...(FINDINGS[label] ? { defects: FINDINGS[label] } : {}), ...(/noise/i.test(label) ? { noPhoto: true } : {}), ...extra });
+// false while the item's `showIf` condition (on another item of the same section) is not met
+export const isShown = (it, cells = {}) => !it.showIf || cells[it.showIf.id]?.v === it.showIf.equals;
 export const findingLabel = (d) => (typeof d === 'string' ? d : d.label);
 export const findingDescription = (d) => (typeof d === 'string' ? '' : d.description ?? '');
 
@@ -150,7 +155,10 @@ export const SECTIONS = [
   {
     id: 'summary', title: 'Vehicle Summary', icon: 'Car',
     items: [
-      { id: 'vin', label: 'VIN / chassis number', type: 'text', req: true, placeholder: 'e.g. WDB2304701F157232' },
+      { id: 'vin', label: 'VIN / chassis number (type it in – compare all 3 plates)', type: 'text', req: true, placeholder: 'e.g. WDB2304701F157232' },
+      { id: 'vinPhoto1', label: 'VIN photo 1 – windscreen / dashboard plate', type: 'camera', req: true },
+      { id: 'vinPhoto2', label: 'VIN photo 2 – door pillar sticker', type: 'camera', req: true },
+      { id: 'vinPhoto3', label: 'VIN photo 3 – punched chassis number (engine bay)', type: 'camera', req: true },
       { id: 'odometer', label: 'Odometer reading (km)', type: 'number', req: true },
       { id: 'regionalSpecs', label: 'Regional specs', type: 'select', options: market.specs },
       { id: 'transmissionType', label: 'Transmission', type: 'select', options: ['Automatic', 'Manual', 'CVT', 'DCT', 'Other'] },
@@ -194,7 +202,7 @@ export const SECTIONS = [
       'Engine idle', 'Engine oil filler cap', 'Radiator',
     ].map((l, i) => pf(`en${i + 1}`, l))
       .concat([
-        { id: 'oilLeaks', label: 'Engine oil leaks', type: 'multi', options: ['Oil pan gasket', 'Valve cover / camshaft gasket', 'Oil drain plug', 'Timing cover gasket', 'Rear main seal', 'Oil filter housing'] },
+        { id: 'oilLeaks', label: 'Engine oil leaks', type: 'multi', options: ['Oil pan gasket', 'Valve cover / camshaft gasket', 'Oil drain plug', 'Timing cover gasket', 'Rear main seal', 'Oil filter housing'], other: true },
         pf('oilCond', 'Engine oil condition'), pf('coolantCond', 'Coolant condition'), pf('coolantCap', 'Coolant cap'), pf('hoses', 'Hoses & pipes'),
         pf('exhaust', 'Exhaust system'), pf('rust', 'Visible rust'), pf('waterMarks', 'Water scaling / dirt marks'),
       ]),
@@ -202,24 +210,24 @@ export const SECTIONS = [
   {
     id: 'transmission', title: 'Transmission', icon: 'Settings2',
     items: [
-      pf('transFluid', 'Transmission fluid level & condition'),
-      { id: 'transLeaks', label: 'Transmission fluid leaks', type: 'multi', options: ['Transmission pan', 'Input / output seal', 'Cooler lines', 'Axle seals'] },
+      pf('transFluid', 'Transmission fluid level & condition', { alt: { v: 'nodipstick', label: 'No dipstick', text: 'Not equipped with dipstick – the fluid level can only be checked at the showroom' } }),
+      { id: 'transLeaks', label: 'Transmission fluid leaks', type: 'multi', options: ['Transmission pan', 'Input / output seal', 'Cooler lines', 'Axle seals'], other: true },
       pf('gearSelector', 'Gear selector'), pf('transNoise', 'Unusual noise'), pf('gearShifting', 'Gear shifting'),
     ],
   },
   {
     id: 'chassis', title: 'Chassis or Subframe', icon: 'Layers',
-    items: CHASSIS_POINTS.map((l, i) => ({ id: `ch${i + 1}`, label: l, type: 'select', options: ['Checked', 'Repaired', 'Damaged'], defects: CHASSIS_DEFECTS, no: i + 1 })),
+    items: CHASSIS_POINTS.map((l, i) => ({ id: `ch${i + 1}`, label: l, type: 'select', options: ['Checked', 'Repaired', 'Damaged'], defects: CHASSIS_DEFECTS, no: i + 1, frame: true })),
   },
   {
     id: 'diagnostics', title: 'Diagnostic Report', icon: 'Activity',
     items: [
-      pf('preScan', 'Pre-test-drive OBD scan clear', { sub: 'Pre test drive' }),
+      { id: 'preScan', sub: 'Pre test drive', label: 'Pre-test-drive OBD scan – observations', type: 'textarea', req: true, placeholder: 'What did the scan show? Fault codes, readiness monitors, warning lights, anything unusual…' },
       { id: 'preDriveFiles', sub: 'Pre test drive', label: 'Pre test drive report', type: 'files' },
       { id: 'dtcPre', sub: 'Pre test drive', label: 'Fault codes found', type: 'text', placeholder: 'e.g. P0301, P0420 – or "none"' },
       pf('roadTest', 'Road test satisfactory', { sub: 'Road test' }),
       { id: 'roadNotes', sub: 'Road test', label: 'Road test notes', type: 'text', placeholder: 'Pulling, noises, vibrations…' },
-      pf('postScan', 'Post-test-drive OBD scan clear', { sub: 'Post test drive' }),
+      { id: 'postScan', sub: 'Post test drive', label: 'Post-test-drive OBD scan – observations', type: 'textarea', req: true, placeholder: 'What changed after the drive? New or cleared codes, temperatures, anything unusual…' },
       { id: 'postDriveFiles', sub: 'Post test drive', label: 'Post test drive report', type: 'files' },
       { id: 'dtcPost', sub: 'Post test drive', label: 'Fault codes found', type: 'text', placeholder: 'e.g. none' },
       { id: 'extraInfo', sub: 'Additional information', label: 'Additional information', type: 'text' },

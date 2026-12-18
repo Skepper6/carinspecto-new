@@ -22,13 +22,16 @@ const bookingSchema = new Schema({
   status: { type: String, enum: ['pending', 'assigned', 'ongoing', 'completed', 'cancelled'], default: 'pending', index: true },
   pricing: Mixed, payment: Mixed, purpose: String,
   rating: { type: Number, default: null },
+  consent: Mixed,                                   // { status: pending|agreed|declined, sentAt, respondedAt, via, ip } – proof that the customer accepted the terms
+  consentToken: { type: String, index: true },     // secret in the WhatsApp link, never sent to a client
   timeline: [{ at: Date, label: String, by: String, _id: false }],
   createdAt: { type: Date, default: Date.now },
 }, opts);
 bookingSchema.set('toJSON', {
   transform: (_d, r) => {
     r.id = r.code; r.customerId = String(r.customer); r.inspectorId = r.inspector ? String(r.inspector) : null;
-    delete r._id; delete r.__v; delete r.code; delete r.customer; delete r.inspector;
+    delete r._id; delete r.__v; delete r.code; delete r.customer; delete r.inspector; delete r.consentToken;
+    if (r.consent) r.consent = { status: r.consent.status, sentAt: r.consent.sentAt, respondedAt: r.consent.respondedAt, via: r.consent.via };
     return r;
   },
 });

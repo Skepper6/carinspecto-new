@@ -2,6 +2,8 @@
 // /public/diagrams (clean: no markers, no paint); the numbered markers, paint colours and damage codes are drawn on top
 // from each inspection's data. Every function resolves to a PNG data URL that the PDF embeds.
 
+import { frameSvg, FRAME_VIEW, PDF_COLOURS } from './frameDiagram';
+
 const DIR = '/diagrams/';
 const imgCache = new Map();
 const loadImage = (name) => {
@@ -50,20 +52,19 @@ export async function interiorDiagram(states) {
   return c.toDataURL('image/png');
 }
 
-/* ---------------- chassis (22 points) ---------------- */
-const CHASSIS_AT = {
-  1: [16, 285], 2: [96, 161], 3: [17, 220], 4: [47, 185], 5: [116, 94], 6: [200, 356], 7: [270, 356], 8: [330, 346],
-  9: [375, 325], 10: [429, 326], 11: [471, 306], 12: [509, 276], 13: [575, 159], 14: [569, 256], 15: [489, 64],
-  16: [559, 84], 17: [440, 65], 18: [369, 44], 19: [270, 64], 20: [210, 64], 21: [325, 64], 22: [182, 130],
-};
-export async function chassisDiagram(states) {
-  const { c, ctx, img } = await canvasFor('chassis');
-  ctx.drawImage(img, 0, 0);
-  Object.entries(CHASSIS_AT).forEach(([n, [x, y]]) => {
-    const st = states[n] ?? 'ok';
-    disc(ctx, x, y, 20, MARK[st] ?? MARK.ok, n, st === 'na' ? '#1d1d2b' : '#fff', 21);
-  });
-  return c.toDataURL('image/png');
+/* ---------------- frame & chassis (22 numbered points, outline depends on the body type) ---------------- */
+export async function chassisDiagram(states, type = 'sedan') {
+  const svg = frameSvg(type, states, { colours: PDF_COLOURS });
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Could not draw the frame diagram')); i.src = url; });
+    const c = document.createElement('canvas');
+    c.width = FRAME_VIEW.w * 2; c.height = FRAME_VIEW.h * 2;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/png');
+  } finally { URL.revokeObjectURL(url); }
 }
 
 /* ---------------- wheels (RR, RL, FR, FL and the spare) ---------------- */

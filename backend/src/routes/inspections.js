@@ -1,12 +1,15 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { Booking, Inspection } from '../models/index.js';
+import { Booking, Inspection, User } from '../models/index.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { fail, notify, notifyAdmins, send } from '../services/helpers.js';
 import { lightInspection } from '../services/state.js';
 import { mailReportReady } from '../services/emails.js';
 import { inflateInspection, offloadData, offloadPhotos, storedKeys } from '../services/photos.js';
 import { parse } from './auth.js';
+import crypto from 'node:crypto';
+import { clientUrl } from '../services/mailer.js';
+import { sendConsentWhatsApp, whatsappEnabled } from '../services/whatsapp.js';
 
 const router = Router();
 router.use(requireAuth);
@@ -22,9 +25,37 @@ async function myBooking(code, user) {
   return b;
 }
 
+// Customer consent: tapping "Start inspection" sends the customer the terms on WhatsApp; the inspection only starts once they agree.
+// CONSENT_REQUIRED=false switches the check off.
+const consentRequired = () => process.env.CONSENT_REQUIRED !== 'false';
+
+router.post('/:code/consent/request', requireRole('inspector'), async (req, res) => {
+  const b = await myBooking(req.params.code, req.user);
+  if (b.status !== 'assigned') fail(409, 'The inspection has already started.');
+  const customer = (await User.findById(b.customer).select('name phone').lean()) ?? fail(404, 'Customer not found.');
+  const phone = b.location?.phone || customer.phone;
+  b.consentToken = crypto.randomBytes(24).toString('hex');           // a new request replaces the old link
+  const link = `${clientUrl()}/consent/${b.consentToken}`;
+  const car = `${b.car?.make ?? ''} ${b.car?.model ?? ''}`.trim() || 'car';
+  const r = await sendConsentWhatsApp({ phone, name: customer.name, car, link });
+  b.consent = { status: 'pending', sentAt: now(), via: r.sent ? 'whatsapp' : 'link' };
+  b.markModified('consent');
+  b.timeline.push({ at: now(), label: r.sent ? 'Terms sent to the customer on WhatsApp' : 'Terms link created (WhatsApp not sent)', by: req.user.name });
+  await b.save();
+  // without a WhatsApp provider (or phone) the inspector shares the link by hand
+  await send(res, { bookings: [b.toJSON()], delivery: r.sent ? 'whatsapp' : r.reason, ...(r.sent ? {} : { link }) });
+});
+
+router.get('/:code/consent', requireRole('inspector'), async (req, res) => {
+  const b = await myBooking(req.params.code, req.user);
+  const c = b.consent ?? {};
+  res.json({ status: c.status ?? 'none', sentAt: c.sentAt ?? null, respondedAt: c.respondedAt ?? null, via: c.via ?? null, required: consentRequired(), whatsapp: whatsappEnabled });
+});
+
 router.post('/:code/start', requireRole('inspector'), async (req, res) => {
   const b = await myBooking(req.params.code, req.user);
   if (b.status !== 'assigned') return send(res, { bookings: [b.toJSON()] }, { changed: false });   // already started / done
+  if (consentRequired() && b.consent?.status !== 'agreed') fail(403, b.consent?.status === 'declined' ? 'The customer declined the terms, so this inspection cannot go ahead.' : 'The customer has not agreed to the terms yet.');
   b.status = 'ongoing';
   b.timeline.push({ at: now(), label: 'Inspection started', by: req.user.name });
   await b.save();

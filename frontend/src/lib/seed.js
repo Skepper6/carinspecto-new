@@ -53,7 +53,7 @@ export function makeInspectionData(plan, r, quality) {
   SECTIONS.filter((s) => plan.sections.includes(s.id)).forEach((s) => {
     data[s.id] = {};
     s.items.forEach((it) => {
-      if (it.type === 'files') return;   // uploaded reports are added by the inspector
+      if (it.type === 'files' || it.type === 'camera') return;   // uploaded reports and VIN photos are added by the inspector
       const cell = {};
       if (it.type === 'pf') {
         cell.v = r() < quality ? 'pass' : 'fail';

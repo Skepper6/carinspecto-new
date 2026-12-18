@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, RefreshCw, Camera, Check } from 'lucide-react';
 import { compressImage } from '../../lib/image';
+import { useGeoWatch } from '../../lib/geo';
 
 // Camera-only photo taking: a live camera view with a shutter button. No file picker, no drag & drop.
 // Phones open the back camera. If the browser cannot give a live camera (e.g. an http address on a phone),
 // it falls back to the phone's own camera app (capture="environment"), which still cannot pick from the gallery on most phones.
 // `multi` keeps the camera open for several shots; otherwise it closes after one.
+// Every photo is location-tagged: onCapture(dataUrl, geo) where geo = { lat, lng, acc, at } or null if the phone gave no location.
 export default function CameraCapture({ open, onClose, onCapture, title, hint, multi = false, max = 760, quality = 0.6 }) {
   const video = useRef(null);
   const stream = useRef(null);
@@ -16,6 +18,7 @@ export default function CameraCapture({ open, onClose, onCapture, title, hint, m
   const [ready, setReady] = useState(false);
   const [flash, setFlash] = useState(false);
   const [taken, setTaken] = useState(0);
+  const geo = useGeoWatch(open);
   const live = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
 
   const closeRef = useRef(onClose);
@@ -61,7 +64,7 @@ export default function CameraCapture({ open, onClose, onCapture, title, hint, m
     const c = document.createElement('canvas');
     c.width = Math.round(v.videoWidth * scale); c.height = Math.round(v.videoHeight * scale);
     c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
-    onCapture(c.toDataURL('image/jpeg', quality));
+    onCapture(c.toDataURL('image/jpeg', quality), geo.stamp());
     setFlash(true); setTimeout(() => setFlash(false), 180);
     setTaken((n) => n + 1);
     if (!multi) onClose();
@@ -69,7 +72,7 @@ export default function CameraCapture({ open, onClose, onCapture, title, hint, m
 
   const fromCameraApp = async (files) => {
     for (const f of [...files]) {
-      try { onCapture(await compressImage(f, max, quality)); } catch { /* unreadable image: skip */ }
+      try { onCapture(await compressImage(f, max, quality), geo.stamp()); } catch { /* unreadable image: skip */ }
     }
     if (!multi) onClose();
   };
@@ -78,7 +81,8 @@ export default function CameraCapture({ open, onClose, onCapture, title, hint, m
   return createPortal(
     <div className="cam" role="dialog" aria-modal="true" aria-label={title || 'Camera'}>
       <header className="cam-head">
-        <div><b>{title || 'Take photo'}</b>{hint && <span>{hint}</span>}</div>
+        <div><b>{title || 'Take photo'}</b>{hint && <span>{hint}</span>}
+          <span className={`cam-geo ${geo.state}`}>{geo.state === 'ok' ? `Location on · ±${geo.accuracy ?? '?'} m` : geo.state === 'waiting' ? 'Finding location…' : geo.state === 'denied' ? 'Location blocked – photos will have no location' : 'Location unavailable'}</span></div>
         <button className="cam-icon" onClick={onClose} aria-label="Close camera"><X size={20} /></button>
       </header>
 

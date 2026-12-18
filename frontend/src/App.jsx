@@ -10,6 +10,7 @@ import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import VerifyEmail from './pages/VerifyEmail';
 import Legal from './pages/Legal';
+import Consent from './pages/Consent';
 
 const CustomerDashboard = lazy(() => import('./pages/customer/Dashboard'));
 const NewBooking = lazy(() => import('./pages/customer/NewBooking'));
@@ -54,6 +55,7 @@ export default function App() {
       <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/terms" element={<Legal kind="terms" />} />
       <Route path="/privacy" element={<Legal kind="privacy" />} />
+      <Route path="/consent/:token" element={<Consent />} />
 
       <Route path="/app" element={<Guard role="customer"><PortalLayout role="customer" /></Guard>}>
         <Route index element={<CustomerDashboard />} />

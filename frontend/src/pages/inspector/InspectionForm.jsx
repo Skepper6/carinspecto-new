@@ -2,15 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import {
   Car, CircleDot, Cog, Settings2, Activity, Camera, ClipboardCheck, ArrowLeft, ArrowRight, Save, Flag, Upload, Trash2, Check, AlertCircle, Cloud,
-  Armchair, Zap, PaintBucket, Layers, Star, CheckCheck, X, MessageSquare, Plus, RefreshCw,
+  Armchair, Zap, PaintBucket, Layers, Star, CheckCheck, X, MessageSquare, Plus, RefreshCw, MessageCircle, Copy, ShieldCheck, MapPin,
 } from 'lucide-react';
 import CameraCapture from '../../components/ui/CameraCapture';
 import { useAuth } from '../../context/AuthContext';
 import { useUI } from '../../context/UIContext';
-import { useDB, saveInspection, startInspection, completeInspection, useFullInspection } from '../../lib/db';
+import { useDB, saveInspection, startInspection, completeInspection, useFullInspection, requestConsent, getConsent } from '../../lib/db';
 import {
-  sectionsForPlan, itemTotals, verdict, gradeItem, isAnswered, isGradedType, missingItems, passAllValues, PAINT_STATES, DEFECTS, findingLabel,
+  sectionsForPlan, itemTotals, verdict, gradeItem, isAnswered, isGradedType, missingItems, passAllValues, PAINT_STATES, DEFECTS, findingLabel, isShown, CHASSIS_DEFECTS,
 } from '../../lib/inspectionSchema';
+import { FRAME_TYPES, FRAME_VIEW, frameTypeOf, framePoints, frameSvg } from '../../lib/frameDiagram';
 import { PHOTO_CATEGORIES, PHOTO_SHOTS, COVER } from '../../lib/constants';
 import { compressImage, checkUpload, DOC_ACCEPT } from '../../lib/image';
 import { carName, fmtDate, fmtTime, uid, isoDate } from '../../lib/format';
@@ -67,6 +68,34 @@ function MonthPicker({ value, onChange }) {
   );
 }
 
+// photos of a checkpoint live in cell.photos; cell.photoGeo[i] is the location stamp of photo i (null = no location)
+const withPhoto = (c, src, geo) => {
+  const n = (c?.photos ?? []).length;
+  const g = [...(c?.photoGeo ?? [])]; while (g.length < n) g.push(null);
+  return { ...c, photos: [...(c?.photos ?? []), src], photoGeo: [...g, geo ?? null] };
+};
+const withoutPhoto = (c, i) => ({ ...c, photos: c.photos.filter((_, k) => k !== i), photoGeo: (c.photoGeo ?? []).filter((_, k) => k !== i) });
+
+// photo-only slot (the VIN photos): camera only, a photo marks it as answered
+function CameraRow({ item, cell, onChange }) {
+  const [cam, setCam] = useState(false);
+  const photos = cell?.photos ?? [];
+  return (
+    <div className="q">
+      <div className="q-main">
+        <span className="q-label">{item.label}</span>
+        <div className="q-photos">
+          {photos.map((p, i) => (
+            <span key={i} className="q-thumb"><img src={p} alt="" /><button aria-label="Remove photo" onClick={() => { const n = withoutPhoto(cell, i); onChange(n.photos.length ? n : {}); }}><X size={12} /></button></span>
+          ))}
+          <button type="button" className="q-add" onClick={() => setCam(true)}><Camera size={16} /> {photos.length ? 'Retake' : 'Take photo'}</button>
+        </div>
+      </div>
+      <CameraCapture open={cam} onClose={() => setCam(false)} onCapture={(src, geo) => onChange({ v: 'taken', photos: [src], photoGeo: [geo ?? null] })} title={item.label} hint="Make sure the number is sharp and readable" max={1100} quality={0.7} />
+    </div>
+  );
+}
+
 function ItemRow({ item, cell, onChange, toast }) {
   const [cam, setCam] = useState(false);
   const set = (patch) => onChange({ ...cell, ...patch });
@@ -74,9 +103,10 @@ function ItemRow({ item, cell, onChange, toast }) {
   const showExtras = g === 'fail' || item.type === 'panel';
   const findings = g === 'fail' && item.type !== 'panel' && item.type !== 'multi' ? item.defects : null;
   if (item.type === 'files') return <FilesRow item={item} cell={cell} onChange={onChange} toast={toast} />;
+  if (item.type === 'camera') return <CameraRow item={item} cell={cell} onChange={onChange} />;
 
   // functional update: several shots can arrive before the row re-renders
-  const addPhoto = (src) => onChange((c) => ({ ...c, photos: [...(c?.photos ?? []), src] }));
+  const addPhoto = (src, geo) => onChange((c) => withPhoto(c, src, geo));
   const notePlaceholder = item.noPhoto
     ? 'Describe the noise – where it comes from and when you hear it (shown in the report)…'
     : g === 'fail' ? (findings?.length ? 'Additional comments (shown in the report)…' : 'Describe the issue (shown in the report)…') : 'Notes (optional)';
@@ -85,7 +115,7 @@ function ItemRow({ item, cell, onChange, toast }) {
     <div className={`q ${g === 'fail' ? 'q-fail' : ''}`}>
       <div className="q-main">
         <span className="q-label">{item.no ? <em className="q-no">{item.no}</em> : null}{item.label}</span>
-        {item.type === 'pf' && <PassFail value={cell?.v} onChange={(v) => set({ v })} />}
+        {item.type === 'pf' && <PassFail value={cell?.v} alt={item.alt} onChange={(v) => set({ v })} />}
         {item.type === 'select' && (
           <SelectBox className="input" value={cell?.v ?? ''} onChange={(e) => set({ v: e.target.value || undefined })}>
             <option value="">Select</option>{item.options.map((o) => <option key={o}>{o}</option>)}
@@ -95,6 +125,7 @@ function ItemRow({ item, cell, onChange, toast }) {
         {item.type === 'number' && <input className="input" type="number" min="0" step="any" value={cell?.v ?? ''} onChange={(e) => set({ v: e.target.value === '' ? undefined : Number(e.target.value) })} />}
         {item.type === 'month' && <MonthPicker value={cell?.v} onChange={(v) => set({ v })} />}
         {item.type === 'text' && <input className="input" value={cell?.v ?? ''} placeholder={item.placeholder} onChange={(e) => set({ v: e.target.value })} />}
+        {item.type === 'textarea' && <textarea className="input q-obs" rows={4} value={cell?.v ?? ''} placeholder={item.placeholder} onChange={(e) => set({ v: e.target.value })} />}
         {item.type === 'panel' && (
           <SelectBox className="input" value={cell?.v ?? ''} onChange={(e) => set({ v: e.target.value || undefined, defects: cell?.defects ?? [] })}>
             <option value="">Select</option>{PAINT_STATES.map((o) => <option key={o}>{o}</option>)}
@@ -107,6 +138,13 @@ function ItemRow({ item, cell, onChange, toast }) {
               const on = cell?.v?.includes(o);
               return <button key={o} type="button" className={`chip ${on ? 'on bad' : ''}`} onClick={() => set({ v: on ? cell.v.filter((x) => x !== o) : [...(cell?.v ?? []), o] })}>{o}</button>;
             })}
+            {item.other && (() => { const on = cell?.v?.includes('Other'); return <button type="button" className={`chip ${on ? 'on bad' : ''}`} onClick={() => set({ v: on ? cell.v.filter((x) => x !== 'Other') : [...(cell?.v ?? []), 'Other'] })}>Other place</button>; })()}
+          </div>
+        )}
+        {item.type === 'multi' && item.other && cell?.v?.includes('Other') && (
+          <div className="q-other">
+            <input className="input" autoFocus placeholder="Where is the leak? (e.g. power steering hose)" value={cell?.otherPlace ?? ''} onChange={(e) => set({ otherPlace: e.target.value })} />
+            <textarea className="input" rows={2} placeholder="More information – how bad, what you saw (shown in the report)" value={cell?.otherInfo ?? ''} onChange={(e) => set({ otherInfo: e.target.value })} />
           </div>
         )}
       </div>
@@ -143,7 +181,7 @@ function ItemRow({ item, cell, onChange, toast }) {
           ) : (
             <div className="q-photos">
               {(cell?.photos ?? []).map((p, i) => (
-                <span key={i} className="q-thumb"><img src={p} alt="" /><button aria-label="Remove photo" onClick={() => set({ photos: cell.photos.filter((_, k) => k !== i) })}><X size={12} /></button></span>
+                <span key={i} className="q-thumb"><img src={p} alt="" /><button aria-label="Remove photo" onClick={() => onChange(withoutPhoto(cell, i))}><X size={12} /></button></span>
               ))}
               <button type="button" className="q-add" onClick={() => setCam(true)}><Camera size={16} /> Take photo</button>
             </div>
@@ -151,6 +189,156 @@ function ItemRow({ item, cell, onChange, toast }) {
         </div>
       )}
       {!item.noPhoto && <CameraCapture open={cam} multi onClose={() => setCam(false)} onCapture={addPhoto} title={item.label} hint="Photograph the defect up close" max={640} quality={0.55} />}
+    </div>
+  );
+}
+
+// Numbered frame & chassis diagram: tap a number, a pop-up opens to set its status. The drawing follows the body type.
+const FRAME_STATUS = [['Checked', 'ok'], ['Repaired', 'na'], ['Damaged', 'bad']];
+const frameState = (cell) => (cell?.v === 'Damaged' ? 'bad' : cell?.v === 'Repaired' ? 'na' : cell?.v === 'Checked' ? 'ok' : '');
+
+function FrameEditor({ item, cell, onClose, onSubmit }) {
+  const [v, setV] = useState(cell?.v);
+  const [defects, setDefects] = useState(cell?.defects ?? []);
+  const [note, setNote] = useState(cell?.note ?? '');
+  const [photos, setPhotos] = useState(cell?.photos ?? []);
+  const [geo, setGeo] = useState(cell?.photoGeo ?? []);
+  const [cam, setCam] = useState(false);
+  const bad = v === 'Repaired' || v === 'Damaged';
+  const submit = () => onSubmit({ v, defects: bad ? defects : [], note: bad ? note : '', photos: bad ? photos : [], photoGeo: bad ? geo : [] });
+  return (
+    <>
+      <div className="fm-status" role="radiogroup" aria-label="Status">
+        {FRAME_STATUS.map(([o, tone]) => <button key={o} type="button" role="radio" aria-checked={v === o} className={`chip lg ${v === o ? `on ${tone}` : ''}`} onClick={() => setV(o)}>{o}</button>)}
+      </div>
+      {bad && (
+        <div className="fm-more">
+          <span className="muted small">What did you find?</span>
+          <div className="chips tight">
+            {CHASSIS_DEFECTS.map((d) => { const on = defects.includes(d); return <button key={d} type="button" className={`chip ${on ? 'on bad' : ''}`} onClick={() => setDefects(on ? defects.filter((x) => x !== d) : [...defects, d])}>{d}</button>; })}
+          </div>
+          <input className="input" placeholder="Additional comments (shown in the report)…" value={note} onChange={(e) => setNote(e.target.value)} />
+          <div className="q-photos">
+            {photos.map((ph, i) => <span key={i} className="q-thumb"><img src={ph} alt="" /><button aria-label="Remove photo" onClick={() => { setPhotos(photos.filter((_, k) => k !== i)); setGeo(geo.filter((_, k) => k !== i)); }}><X size={12} /></button></span>)}
+            <button type="button" className="q-add" onClick={() => setCam(true)}><Camera size={16} /> Take photo</button>
+          </div>
+          <CameraCapture open={cam} multi onClose={() => setCam(false)} onCapture={(src, g) => { setPhotos((ps) => [...ps, src]); setGeo((gs) => { const a = [...gs]; while (a.length < photos.length) a.push(null); return [...a, g ?? null]; }); }} title={item.label} hint="Photograph the area up close" max={640} quality={0.55} />
+        </div>
+      )}
+      <div className="fm-actions">
+        <Button variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button icon={Check} disabled={!v} onClick={submit}>Submit</Button>
+      </div>
+    </>
+  );
+}
+
+function FrameMap({ section, cells, type, onType, onSave }) {
+  const [open, setOpen] = useState(null);
+  const pts = framePoints(type);
+  const art = useMemo(() => frameSvg(type, {}, { markers: false }), [type]);
+  return (
+    <div className="fm">
+      <div className="fm-types" role="radiogroup" aria-label="Body type">
+        <span className="muted small">Body type</span>
+        {Object.entries(FRAME_TYPES).map(([k, t]) => <button key={k} type="button" role="radio" aria-checked={type === k} className={`chip ${type === k ? 'on' : ''}`} onClick={() => onType(k)}>{t.label}</button>)}
+      </div>
+      <div className="fm-wrap">
+        <div className="fm-art" aria-hidden="true" dangerouslySetInnerHTML={{ __html: art }} />
+        <span className="fm-front">FRONT</span>
+        {section.items.map((it) => {
+          const [x, y] = pts[it.no];
+          return <button key={it.id} type="button" className={`fm-pt ${frameState(cells[it.id])}`} style={{ left: `${(x / FRAME_VIEW.w) * 100}%`, top: `${(y / FRAME_VIEW.h) * 100}%` }} aria-label={`${it.no}. ${it.label}${cells[it.id]?.v ? `: ${cells[it.id].v}` : ''}`} onClick={() => setOpen(it)}>{it.no}</button>;
+        })}
+      </div>
+      <div className="fm-legend"><span><i /> Not checked</span><span><i className="ok" /> Checked</span><span><i className="na" /> Repaired</span><span><i className="bad" /> Damaged</span></div>
+      <ul className="fm-list">
+        {section.items.map((it) => (
+          <li key={it.id}><button type="button" onClick={() => setOpen(it)}><em className={`fm-no ${frameState(cells[it.id])}`}>{it.no}</em><span>{it.label}</span><b className="muted small">{cells[it.id]?.v ?? 'Tap to set'}</b></button></li>
+        ))}
+      </ul>
+      <Modal open={!!open} onClose={() => setOpen(null)} size="sm" title={open ? `${open.no}. ${open.label}` : ''} subtitle="Set the status of this point">
+        {open && <FrameEditor key={open.id} item={open} cell={cells[open.id]} onClose={() => setOpen(null)} onSubmit={(c) => { onSave(open.id, c); setOpen(null); }} />}
+      </Modal>
+    </div>
+  );
+}
+
+// Shown for an assigned job: tapping Start inspection sends the customer the terms on WhatsApp, and the inspection starts once they agree.
+function ConsentGate({ id, booking, toast }) {
+  const [info, setInfo] = useState(null);       // { status, required, whatsapp }
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const starting = useRef(false);
+
+  const begin = async () => {
+    if (starting.current) return;
+    starting.current = true;
+    try { await startInspection(id); toast.info('Inspection started – customer has been notified.'); }
+    catch (e) { starting.current = false; toast.error(e.message || 'Could not start the inspection.'); }
+  };
+  const poll = async () => {
+    try {
+      const c = await getConsent(id);
+      setInfo(c);
+      if (c.status === 'agreed' || !c.required) begin();
+    } catch { /* keep the last answer, try again on the next tick */ }
+  };
+  useEffect(() => { poll(); }, []); // eslint-disable-line
+  useEffect(() => {
+    if (info?.status !== 'pending') return undefined;
+    const t = setInterval(poll, 4000);
+    return () => clearInterval(t);
+  }, [info?.status]); // eslint-disable-line
+
+  const send = async () => {
+    setBusy(true);
+    try {
+      const r = await requestConsent(id);
+      setLink(r.link ?? '');
+      setInfo((i) => ({ ...i, status: 'pending', via: r.delivery === 'whatsapp' ? 'whatsapp' : 'link' }));
+      toast.success(r.delivery === 'whatsapp' ? 'Terms sent to the customer on WhatsApp.' : 'Consent link ready – share it with the customer.');
+    } catch (e) { toast.error(e.message || 'Could not send the request.'); } finally { setBusy(false); }
+  };
+  const copy = async () => { try { await navigator.clipboard.writeText(link); toast.success('Link copied.'); } catch { toast.info(link); } };
+
+  const st = info?.status ?? 'none';
+  return (
+    <div className="page insp">
+      <Link to="/inspector/assignments" className="back-link"><ArrowLeft size={16} /> Assignments</Link>
+      <div className="card consent-gate"><div className="card-body">
+        <ShieldCheck size={34} className="gate-ico" />
+        <h2>{carName(booking.car)}</h2>
+        <p className="muted">{booking.id} · {booking.car.reg}</p>
+        {!info && <p className="muted"><i className="spinner" /> Checking…</p>}
+        {info && st === 'none' && (
+          <>
+            <p>Before the inspection starts, the customer must read and agree to the terms and conditions. Tap below and we send them to the customer on WhatsApp.</p>
+            <Button icon={MessageCircle} loading={busy} onClick={send}>Start inspection</Button>
+          </>
+        )}
+        {info && st === 'pending' && (
+          <>
+            <p className="gate-wait"><i className="spinner" /> {info.via === 'whatsapp' ? 'Waiting for the customer to agree on WhatsApp…' : 'Waiting for the customer to agree…'}</p>
+            <p className="muted small">The inspection starts by itself as soon as they agree. Keep this screen open.</p>
+            {link && (
+              <div className="gate-link">
+                <p className="small">WhatsApp is not connected yet, so share this link with the customer yourself (for example open it on their phone):</p>
+                <code>{link}</code>
+                <Button size="sm" variant="outline" icon={Copy} onClick={copy}>Copy link</Button>
+              </div>
+            )}
+            <Button variant="ghost" size="sm" icon={RefreshCw} loading={busy} onClick={send}>Send again</Button>
+          </>
+        )}
+        {info && st === 'declined' && (
+          <>
+            <div className="finish-box"><b><AlertCircle size={16} /> The customer declined the terms</b><ul><li>The inspection cannot go ahead. Please tell the office.</li></ul></div>
+            <Button variant="outline" icon={RefreshCw} loading={busy} onClick={send}>Send the request again</Button>
+          </>
+        )}
+        {info && st === 'agreed' && <p className="gate-wait"><i className="spinner" /> Customer agreed – starting…</p>}
+      </div></div>
     </div>
   );
 }
@@ -190,19 +378,11 @@ function InspectionFormInner({ id }) {
   const [finishOpen, setFinishOpen] = useState(false);
   const [shotCat, setShotCat] = useState(COVER);
   const [camFor, setCamFor] = useState(null);   // { category, shot, tip } – shot null = extra photo
-  const started = useRef(false);
   const tabsRef = useRef(null);
   const mainRef = useRef(null);
 
   const completed = stored?.status === 'completed';
   const allowed = booking && booking.inspectorId === user.id && booking.status !== 'cancelled';
-
-  useEffect(() => {
-    if (allowed && !started.current && booking.status === 'assigned') {
-      started.current = true;
-      startInspection(id).then(() => toast.info('Inspection started – customer has been notified.')).catch((e) => toast.error(e.message || 'Could not start the inspection.'));
-    }
-  }, [allowed]); // eslint-disable-line
 
   const sections = useMemo(() => (plan ? sectionsForPlan(plan) : []), [plan]);
   const steps = [...sections.map((s) => ({ id: s.id, title: s.title, icon: ICONS[s.icon] ?? Car, section: s })), { id: 'photos', title: 'Photos', icon: Camera }, { id: 'finish', title: 'Comment & finish', icon: ClipboardCheck }];
@@ -246,8 +426,19 @@ function InspectionFormInner({ id }) {
     return <div className="page"><EmptyState title="Inspection not available" text="This booking is not assigned to you or no longer exists." action={<Link to="/inspector/assignments"><Button>Back to assignments</Button></Link>} /></div>;
   }
 
+  if (booking.status === 'assigned' && !completed) return <ConsentGate id={id} booking={booking} toast={toast} />;
+
   // `cell` may be a function of the current cell (used when photos arrive one after another)
-  const setCell = (sid, iid, cell) => { setData((d) => ({ ...d, [sid]: { ...d[sid], [iid]: typeof cell === 'function' ? cell(d[sid]?.[iid]) : cell } })); setDirty(true); };
+  const setCell = (sid, iid, cell) => {
+    setData((d) => {
+      const sec = { ...d[sid], [iid]: typeof cell === 'function' ? cell(d[sid]?.[iid]) : cell };
+      // an answer that hides other items (rim type -> rim brand) also clears what was typed in them
+      sections.find((x) => x.id === sid)?.items.forEach((it) => { if (it.showIf?.id === iid && !isShown(it, sec)) delete sec[it.id]; });
+      return { ...d, [sid]: sec };
+    });
+    setDirty(true);
+  };
+  const frameType = data.chassis?.frameType?.v ?? frameTypeOf(data.summary?.vehicleType?.v ?? booking.car?.type);
   const markAllPass = (s) => { setData((d) => ({ ...d, [s.id]: passAllValues(s, d[s.id]) })); setDirty(true); toast.success('Unanswered checks marked as pass – now flag the exceptions.'); };
   const goStep = (i) => { setStep(i); if (!wide && mainRef.current && mainRef.current.getBoundingClientRect().top < 0) mainRef.current.scrollIntoView({ block: 'start' }); };
 
@@ -257,9 +448,9 @@ function InspectionFormInner({ id }) {
     const names = new Set((PHOTO_SHOTS[category] ?? []).map(([s]) => s));
     return category === COVER ? [] : photos.filter((p) => p.category === category && !names.has(p.shot));
   };
-  const addShot = (src) => {
+  const addShot = (src, geo) => {
     const { category, shot } = camFor;
-    const ph = { id: uid('ph'), category, src, ...(shot ? { shot } : {}) };
+    const ph = { id: uid('ph'), category, src, geo: geo ?? null, ...(shot ? { shot } : {}) };
     setPhotos((ps) => {
       const keep = category === COVER ? ps.filter((p) => p.category !== COVER) : shot ? ps.filter((p) => !(p.category === category && p.shot === shot)) : ps;
       return [...keep, ph];
@@ -367,8 +558,11 @@ function InspectionFormInner({ id }) {
                   <div><h3>{cur.title}</h3><p className="muted small">Mark each checkpoint. Defects need a short note – add photos as evidence.</p></div>
                   <Button size="sm" variant="outline" icon={CheckCheck} onClick={() => markAllPass(cur.section)}>Mark unanswered as pass</Button>
                 </div>
+                {cur.id === 'chassis' ? (
+                  <FrameMap section={cur.section} cells={data.chassis ?? {}} type={frameType} onType={(t) => setCell('chassis', 'frameType', { v: t })} onSave={(iid, c) => setCell('chassis', iid, c)} />
+                ) : (
                 <div className="q-list">
-                  {cur.section.items.map((it) => {
+                  {cur.section.items.filter((it) => isShown(it, data[cur.id])).map((it) => {
                     const key = `${it.sub ?? ''}|${it.group ?? ''}`;
                     const head = key !== lastKey && (it.sub || it.group);
                     const subChanged = it.sub && !lastKey.startsWith(`${it.sub}|`);
@@ -382,13 +576,14 @@ function InspectionFormInner({ id }) {
                     );
                   })}
                 </div>
+                )}
               </>
             )}
 
             {cur.id === 'photos' && (
               <>
                 <h3>Photos</h3>
-                <p className="muted small mb">Take each shot listed below with the camera. The shot name is printed under the photo in the report.</p>
+                <p className="muted small mb">Take the photos with the camera, as covered in your training. Open each heading and add as many photos as you need. Every photo is stamped with its location.</p>
                 <div className="tabs shot-tabs" role="tablist" aria-label="Photo sections">
                   {PHOTO_CATEGORIES.map((c) => {
                     const shots = PHOTO_SHOTS[c] ?? [];
@@ -434,8 +629,8 @@ function InspectionFormInner({ id }) {
                   ))}
                   {shotCat !== COVER && (
                     <button className="shot empty extra" onClick={() => setCamFor({ category: shotCat, shot: null, tip: 'Take as many as you need' })}>
-                      <Plus size={22} /><b>{shotCat === 'Other' ? 'Add photo' : 'Extra photo'}</b>
-                      <span>{shotCat === 'Other' ? 'Damage close-ups or anything else worth showing' : `Anything else in ${shotCat.toLowerCase()}`}</span>
+                      <Plus size={22} /><b>Add photo</b>
+                      <span>{shotCat === 'Other' ? 'Damage close-ups or anything else worth showing' : `Photos for ${shotCat.toLowerCase()}`}</span>
                     </button>
                   )}
                 </div>

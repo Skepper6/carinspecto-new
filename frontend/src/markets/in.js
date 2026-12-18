@@ -24,7 +24,7 @@ export default {
   plans: { basic: 1799, standard: 2999, premium: 4499 },   // placeholders, excl. tax; the live prices live in the database and are edited by the admin
   payMethodsText: 'UPI, credit/debit cards, netbanking and wallets (or cash on arrival)',
   currencyWord: 'rupee',
-  specs: ['Indian', 'European', 'Japanese', 'American', 'Korean', 'Chinese', 'Other'],   // regional specs offered on the inspection form
+  specs: ['Indian', 'GCC', 'European', 'Japanese', 'American', 'Korean', 'Chinese', 'Other'],   // regional specs offered on the inspection form
   examples: { area: 'Bandra West', street: 'Linking Road', building: 'Flat 12, Sunrise Apartments', landmark: 'Near the metro station, opposite the temple', plate: 'MH 02 AB 1234' },
   reviews: [
     ['Priya N.', 'Bengaluru', 'The inspector caught a hidden repaint and a weak battery before a long road trip. Worth every rupee.'],

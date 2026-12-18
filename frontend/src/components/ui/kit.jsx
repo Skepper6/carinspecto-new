@@ -281,9 +281,10 @@ export const Timeline = ({ items, status }) => (
 );
 
 // Pass / Fail / N-A segmented toggle
-export const PassFail = ({ value, onChange }) => (
-  <div className="pf" role="radiogroup">
-    {[['pass', 'Pass', Check], ['fail', 'Fail', XIcon], ['na', 'N/A', Minus]].map(([v, l, I]) => (
+// `alt` adds a 4th choice next to Pass / Fail / N/A, e.g. { v: 'nodipstick', label: 'No dipstick' }
+export const PassFail = ({ value, onChange, alt }) => (
+  <div className={`pf ${alt ? 'pf-4' : ''}`} role="radiogroup">
+    {[['pass', 'Pass', Check], ['fail', 'Fail', XIcon], ['na', 'N/A', Minus], ...(alt ? [[alt.v, alt.label, Minus]] : [])].map(([v, l, I]) => (
       <button key={v} type="button" role="radio" aria-checked={value === v} className={`pf-${v} ${value === v ? 'on' : ''}`} onClick={() => onChange(value === v ? undefined : v)}>
         <I size={14} />{l}
       </button>

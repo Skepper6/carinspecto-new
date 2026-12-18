@@ -1,4 +1,5 @@
-import { sectionsForPlan, itemTotals, gradeItem, isGradedType, isAnswered, verdict, PANELS, DEFECTS, INTERIOR_PARTS, LEAK_DETAILS, findingLabel, findingDescription, carbonFootprint } from './inspectionSchema';
+import { frameTypeOf } from './frameDiagram';
+import { isShown, sectionsForPlan, itemTotals, gradeItem, isGradedType, isAnswered, verdict, PANELS, DEFECTS, INTERIOR_PARTS, LEAK_DETAILS, findingLabel, findingDescription, carbonFootprint } from './inspectionSchema';
 import { rasterize, carCoverArt, roundedThumb } from './image';
 import { interiorDiagram, exteriorDiagram, chassisDiagram, wheelDiagram } from './carDiagrams';
 import { carName, fmtDate, fmtTime, fmtDateTime } from './format';
@@ -288,7 +289,10 @@ export async function generateReportPDF({ booking, inspection, plan, customer, i
   };
   const fmtCell = (it, cell) => {
     const out = [];
-    if (it.type === 'multi') (cell.v || []).forEach((o) => { const [t, d] = LEAK_DETAILS[o] ?? [`Leak from ${o.toLowerCase()}`, '']; out.push({ b: true, t, d }); });
+    if (it.type === 'multi') (cell.v || []).forEach((o) => {
+      const [t, d] = o === 'Other' ? [`Leak from ${(cell.otherPlace || 'another place').trim()}`, (cell.otherInfo || '').trim()] : LEAK_DETAILS[o] ?? [`Leak from ${o.toLowerCase()}`, ''];
+      out.push({ b: true, t, d });
+    });
     if (it.type === 'panel') {
       if (cell.v && cell.v !== 'Original') out.push({ b: true, t: cell.v });
       if (cell.defects?.length) out.push({ b: true, t: cell.defects.map((d) => DEFECTS.find((x) => x[0] === d)?.[1] ?? d).join(', ') });
@@ -407,7 +411,7 @@ export async function generateReportPDF({ booking, inspection, plan, customer, i
     const g = gradeOf(it, cell);
     if (!g) return;
     if (g === 'fail') await card({ title: it.label, kind: 'fail', lines: fmtCell(it, cell), pics: cell.photos ?? [] });
-    else passRow(it.label, g);
+    else passRow(it.alt && cell.v === it.alt.v ? `${it.label} – ${it.alt.text}` : it.label, g);
   };
 
   // legend pills
@@ -442,7 +446,7 @@ export async function generateReportPDF({ booking, inspection, plan, customer, i
     doc.addImage(d.data, 'JPEG', W / 2 - d.w / 2, y, d.w, d.h);
     y += d.h + 12;
   };
-  const infoItems = (its, cells) => its.filter((it) => !isGradedType(it) && isAnswered(cells[it.id])).map((it) => ({ label: it.label, value: cells[it.id].v === 'Other' && cells[it.id].other ? cells[it.id].other : cells[it.id].v }));
+  const infoItems = (its, cells) => its.filter((it) => !isGradedType(it) && !['textarea', 'camera', 'files'].includes(it.type) && isShown(it, cells) && isAnswered(cells[it.id])).map((it) => ({ label: it.label, value: cells[it.id].v === 'Other' && cells[it.id].other ? cells[it.id].other : cells[it.id].v }));
 
   const WHEEL_CODE = /\((\w\w)\)/;
   const renderGeneric = async (s) => {
@@ -490,6 +494,7 @@ export async function generateReportPDF({ booking, inspection, plan, customer, i
       const looseInfo = infoItems(loose, cells);
       for (const it of loose) {
         if (it.type === 'files') await fileBlock(it.label, cells[it.id]?.photos ?? []);
+        else if (it.type === 'textarea') { if (isAnswered(cells[it.id])) await card({ title: it.label, kind: 'pass', noIcon: true, lines: [{ h: 'Observations', t: String(cells[it.id].v) }] }); }
         else if (isGradedType(it)) await itemRow(it, cells[it.id]);
       }
       if (looseInfo.length) {
@@ -509,8 +514,12 @@ export async function generateReportPDF({ booking, inspection, plan, customer, i
   /* ---------- sections ---------- */
   y += 0;
   for (const s of sections) {
-    if (s.id === 'summary') continue;
     const cells = data[s.id] ?? {};
+    if (s.id === 'summary') {
+      const vinPics = s.items.filter((it) => it.type === 'camera' && (cells[it.id]?.photos ?? []).length);
+      if (vinPics.length) { startSection('VIN / Chassis Number Photos', 200); for (const it of vinPics) await fileBlock(it.label, cells[it.id].photos); }
+      continue;
+    }
     if (s.id === 'interior') {
       startSection(s.title, 360);
       const items = s.items.map((it, i) => ({ ...it, no: i + 1 }));
@@ -520,9 +529,9 @@ export async function generateReportPDF({ booking, inspection, plan, customer, i
       legend([['N/A', YELLOW], ['Damaged', RED], ['Checked', [17, 17, 17]]], 8.5);
       for (const it of items) { const c = cells[it.id]; if (gradeOf(it, c) === 'fail') await card({ title: it.label, kind: 'fail', paren: true, lines: fmtCell(it, c), pics: c.photos ?? [] }); }
     } else if (s.id === 'chassis') {
-      startSection(s.title, 360);
+      startSection(s.title, 470);
       const states = {}; s.items.forEach((it, i) => { const v2 = cells[it.id]?.v; states[i + 1] = v2 === 'Damaged' ? 'bad' : v2 === 'Repaired' ? 'na' : 'ok'; });
-      await place(chassisDiagram(states), 292);
+      await place(chassisDiagram(states, data.chassis?.frameType?.v ?? frameTypeOf(sv('vehicleType'))), 200);
       numbered(s.items.map((it, i) => ({ no: i + 1, label: it.label })));
       legend([['Repaired', YELLOW], ['Damaged', RED], ['Checked', [17, 17, 17]]], 8.5);
       for (const it of s.items) { const c = cells[it.id]; if (c?.v === 'Damaged' || c?.v === 'Repaired') await card({ title: it.label, kind: 'fail', paren: true, lines: fmtCell(it, c), pics: c.photos ?? [] }); }

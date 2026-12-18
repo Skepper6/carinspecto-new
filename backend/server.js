@@ -17,6 +17,7 @@ import ticketRoutes from './src/routes/tickets.js';
 import fileRoutes from './src/routes/files.js';
 import paymentRoutes, { stripeWebhook, razorpayWebhook } from './src/routes/payments.js';
 import { gateway } from './src/services/gateway.js';
+import consentRoutes from './src/routes/consent.js';
 import miscRoutes from './src/routes/misc.js';
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
@@ -64,6 +65,7 @@ app.use('/api/inspections', inspectionRoutes);
 app.use('/api/tickets', ticketRoutes);
 app.use('/api/files', fileRoutes);
 app.use('/api/payments', paymentRoutes);
+app.use('/api/consent', consentRoutes);
 app.use('/api', miscRoutes);
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
